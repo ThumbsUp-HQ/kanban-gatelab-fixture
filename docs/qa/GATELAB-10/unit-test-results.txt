@@ -1,0 +1,31 @@
+/home/adamoutler/kanban/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:300: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the "fixture" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-9.2.0, pluggy-1.7.0 -- /home/adamoutler/kanban/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.5, asyncio-1.4.1.post1, cov-7.1.0, xdist-3.8.0, socket-0.8.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_dispatch_public_https_succeeds PASSED [ 12%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_rfc1918_target_rejected PASSED [ 25%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_loopback_target_rejected PASSED [ 37%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_ipv4_imds_rejected PASSED [ 50%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_invalid_scheme_rejected PASSED [ 62%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_redirect_302_to_imds_rejected PASSED [ 75%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_ipv4_mapped_ipv6_imds_rejected PASSED [ 87%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_webhook_dispatcher.py::test_response_body_capped_at_64kib PASSED [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.7-final-0 ________________
+
+Name                                                                                                                                                   Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+/home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/src/gatelab/webhook_dispatcher.py      54      5      8      1    90%   47-48, 81-82, 88
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                                                                                                     54      5      8      1    90%
+============================== 8 passed in 0.28s ===============================
