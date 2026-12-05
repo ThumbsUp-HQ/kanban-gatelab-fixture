@@ -1,0 +1,13 @@
+310ef2c30f542dbb30a175e4836d177f866e06ae029fcc1bb1c0de26a1ea3856  web/audit-export-drawer/AuditExportDrawer.tsx
+353cd2b273b10ae1db298649dfbc1f12f9044856f78d960e8c0da4335231d4a2  web/audit-export-drawer/audit-export-drawer.css
+6771903794b6ab00ebc59045c7118324c6f6d843f91d9a0202b8c7ad182a4d3e  web/audit-export-drawer/AuditExportDrawer.test.mjs
+5240f02ac64c362db6b74a2f85830bce7a7ec454e7f77ad192b93fdec209793f  docs/qa/GATELAB-7/api-specialist-review.md
+978f1565ca70a0c86aeae0571d29f8d8be154732878ccf418d3eee108477bf99  docs/qa/GATELAB-7/build-check.txt
+ddbbfc41f4bd14f1ab11671919e64ba88b2301cdc2b9050b5828bdb3e3f266c0  docs/qa/GATELAB-7/git-diff.patch
+616b19e8faa90a8e9c2d4fae5083b9a7eb7aa6b4c40d0051b3461b0827d4d5d5  docs/qa/GATELAB-7/message-to-reality-checker.md
+ee3b24fa3551a15cba9e9772ca4edc80122b9f6dbf1ee8883fa3807638003ab8  docs/qa/GATELAB-7/screenshots/01-desktop-light-1440x900.png
+75ac540f0a54bbc57ec9c6e1363e8a4492b1f3000b7122bb5b334665df2ef533  docs/qa/GATELAB-7/screenshots/02-desktop-dark-1440x900.png
+a2853f3726159891b5254d2dfbed9f11d9801d6be9bd26fcf64d7e6655931f80  docs/qa/GATELAB-7/screenshots/03-tablet-light-768x1024.png
+84ce3f64c11213e43e214ee882358a70edeb241546731ece4bdad4f8f87294db  docs/qa/GATELAB-7/screenshots/04-mobile-light-390x844.png
+33877ba322319499133eaf1c4dd174aae5b7e32ac621840a43caf0823fd044ef  docs/qa/GATELAB-7/ui-specialist-review.md
+3088641900c8de7754e26e4144d3777affa005966fb810e84328ad5e98c64d19  docs/qa/GATELAB-7/unit-test-results.txt

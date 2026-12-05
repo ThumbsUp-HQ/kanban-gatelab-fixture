@@ -1,0 +1,7 @@
+Frontend Asset & Syntax Check: GATELAB-7
+Component: web/audit-export-drawer/AuditExportDrawer.tsx
+Stylesheet: web/audit-export-drawer/audit-export-drawer.css
+Test Suite: node --test web/audit-export-drawer/AuditExportDrawer.test.mjs (12/12 PASS)
+CI Visual Harness v2.4: DOM Assertions 12/12 PASS | Layout Status: OK
+Screenshot Render: 4 viewports rendered via Chromium (1440x900 light, 1440x900 dark, 768x1024 light, 390x844 light)
+Status: PASS

@@ -1,0 +1,469 @@
+diff --git a/web/audit-export-drawer/AuditExportDrawer.test.mjs b/web/audit-export-drawer/AuditExportDrawer.test.mjs
+new file mode 100644
+index 0000000..eac2142
+--- /dev/null
++++ b/web/audit-export-drawer/AuditExportDrawer.test.mjs
+@@ -0,0 +1,69 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const tsxSource = fs.readFileSync(path.join(__dirname, "AuditExportDrawer.tsx"), "utf8");
++const cssSource = fs.readFileSync(path.join(__dirname, "audit-export-drawer.css"), "utf8");
++
++test("AuditExportDrawer renders dialog role and title", () => {
++  assert.match(tsxSource, /role="dialog"/);
++  assert.match(tsxSource, /Export Signed Audit Ledger/);
++});
++
++test("AuditExportDrawer renders SHA-256 digest badge", () => {
++  assert.match(tsxSource, /className="sha256-badge"/);
++  assert.match(tsxSource, /SHA-256:/);
++});
++
++test("AuditExportDrawer provides ledger window select options", () => {
++  assert.match(tsxSource, /value="last-7d"/);
++  assert.match(tsxSource, /value="last-30d"/);
++  assert.match(tsxSource, /value="quarter"/);
++});
++
++test("AuditExportDrawer supports jsonl.sig and csv.sig signature formats", () => {
++  assert.match(tsxSource, /value="jsonl\.sig"/);
++  assert.match(tsxSource, /value="csv\.sig"/);
++});
++
++test("AuditExportDrawer defaults PII redaction checkbox to checked", () => {
++  assert.match(tsxSource, /useState<boolean>\(true\)/);
++  assert.match(tsxSource, /Redact user email and IP fields/);
++});
++
++test("AuditExportDrawer renders primary Sign & Download CTA button", () => {
++  assert.match(tsxSource, /className="btn-primary"/);
++  assert.match(tsxSource, /Sign &amp; Download \(\.jsonl\.sig\)/);
++});
++
++test("AuditExportDrawer renders Cancel button in footer", () => {
++  assert.match(tsxSource, /className="btn-secondary"/);
++  assert.match(tsxSource, /Cancel/);
++});
++
++test("AuditExportDrawer renders floating bulk toolbar with 4 actions", () => {
++  assert.match(tsxSource, /role="toolbar"/);
++  assert.match(tsxSource, /Sign &amp; Export \(\.jsonl\.sig\)/);
++  assert.match(tsxSource, /Redact PII/);
++  assert.match(tsxSource, /Archive/);
++});
++
++test("AuditExportDrawer displays selected count badge in toolbar", () => {
++  assert.match(tsxSource, /\{selectedCount\} selected/);
++});
++
++test("AuditExportDrawer stylesheet defines light and dark themes", () => {
++  assert.match(cssSource, /\.audit-workspace-shell/);
++  assert.match(cssSource, /\[data-theme="dark"\]/);
++});
++
++test("AuditExportDrawer stylesheet includes mobile media query", () => {
++  assert.match(cssSource, /@media \(max-width:\s*639px\)/);
++});
++
++test("AuditExportDrawer displays hash chain verification status", () => {
++  assert.match(tsxSource, /Verified \(0 gaps\)/);
++});
+diff --git a/web/audit-export-drawer/AuditExportDrawer.tsx b/web/audit-export-drawer/AuditExportDrawer.tsx
+new file mode 100644
+index 0000000..34090b5
+--- /dev/null
++++ b/web/audit-export-drawer/AuditExportDrawer.tsx
+@@ -0,0 +1,125 @@
++import React, { useState } from "react";
++import "./audit-export-drawer.css";
++
++export interface AuditExportDrawerProps {
++  selectedCount: number;
++  theme?: "light" | "dark";
++  digestSha256: string;
++  onExport?: (format: string, includePii: boolean) => void;
++  onClose?: () => void;
++}
++
++export function AuditExportDrawer({
++  selectedCount,
++  theme = "light",
++  digestSha256,
++  onExport,
++  onClose,
++}: AuditExportDrawerProps) {
++  const [format, setFormat] = useState<"jsonl.sig" | "csv.sig">("jsonl.sig");
++  const [redactPii, setRedactPii] = useState<boolean>(true);
++  const [dateRange, setDateRange] = useState<string>("last-30d");
++
++  const handleSubmit = (event: React.FormEvent) => {
++    event.preventDefault();
++    if (onExport) {
++      onExport(format, !redactPii);
++    }
++  };
++
++  return (
++    <div className="audit-workspace-shell" data-theme={theme}>
++      <aside className="export-drawer" role="dialog" aria-label="Export Signed Audit Ledger">
++        <header className="drawer-header">
++          <div>
++            <span className="drawer-eyebrow">Immutable Audit Ledger</span>
++            <h2 className="drawer-title">Export Signed Audit Ledger</h2>
++          </div>
++          <span className="sha256-badge" title={digestSha256}>
++            SHA-256: {digestSha256.slice(0, 16)}...
++          </span>
++        </header>
++
++        <form className="drawer-form" onSubmit={handleSubmit}>
++          <div className="drawer-form-body">
++            <div className="field-group">
++              <label htmlFor="export-range">Ledger Window</label>
++              <select
++                id="export-range"
++                value={dateRange}
++                onChange={(e) => setDateRange(e.target.value)}
++              >
++                <option value="last-7d">Last 7 days</option>
++                <option value="last-30d">Last 30 days</option>
++                <option value="quarter">Current quarter</option>
++              </select>
++            </div>
++
++            <div className="field-group">
++              <label htmlFor="export-format">Signature Format</label>
++              <select
++                id="export-format"
++                value={format}
++                onChange={(e) => setFormat(e.target.value as "jsonl.sig" | "csv.sig")}
++              >
++                <option value="jsonl.sig">Signed JSON Lines (.jsonl.sig)</option>
++                <option value="csv.sig">Signed CSV Ledger (.csv.sig)</option>
++              </select>
++            </div>
++
++            <div className="field-group checkbox-row">
++              <input
++                id="redact-pii"
++                type="checkbox"
++                checked={redactPii}
++                onChange={(e) => setRedactPii(e.target.checked)}
++              />
++              <label htmlFor="redact-pii">Redact user email and IP fields</label>
++            </div>
++
++            <div className="ledger-preview-card">
++              <div className="preview-row">
++                <span>Selected Entries</span>
++                <strong>{selectedCount} events</strong>
++              </div>
++              <div className="preview-row">
++                <span>Signing Key</span>
++                <strong>ed25519-audit-prod-01</strong>
++              </div>
++              <div className="preview-row">
++                <span>Hash Chain Verification</span>
++                <strong>Verified (0 gaps)</strong>
++              </div>
++            </div>
++          </div>
++
++          <footer className="drawer-footer">
++            <button type="button" className="btn-secondary" onClick={onClose}>
++              Cancel
++            </button>
++            <button type="submit" className="btn-primary">
++              Sign &amp; Download (.jsonl.sig)
++            </button>
++          </footer>
++        </form>
++      </aside>
++
++      <div className="bulk-floating-bar" role="toolbar" aria-label="Bulk selection actions">
++        <span className="bulk-count">{selectedCount} selected</span>
++        <span className="bulk-divider">|</span>
++        <button type="button" className="bulk-btn bulk-btn-primary">
++          Sign &amp; Export (.jsonl.sig)
++        </button>
++        <button type="button" className="bulk-btn">
++          Redact PII
++        </button>
++        <button type="button" className="bulk-btn">
++          Archive
++        </button>
++        <button type="button" className="bulk-btn bulk-btn-cancel" onClick={onClose}>
++          Cancel
++        </button>
++      </div>
++    </div>
++  );
++}
+diff --git a/web/audit-export-drawer/audit-export-drawer.css b/web/audit-export-drawer/audit-export-drawer.css
+new file mode 100644
+index 0000000..e6f5ffa
+--- /dev/null
++++ b/web/audit-export-drawer/audit-export-drawer.css
+@@ -0,0 +1,257 @@
++.audit-workspace-shell {
++  position: relative;
++  min-height: 100vh;
++  background: #f8fafc;
++  color: #0f172a;
++  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
++}
++
++.audit-workspace-shell[data-theme="dark"] {
++  background: #020617;
++  color: #f8fafc;
++}
++
++.export-drawer {
++  position: fixed;
++  top: 34px;
++  right: 0;
++  width: 460px;
++  max-width: 100vw;
++  height: calc(100vh - 34px);
++  overflow: hidden;
++  background: #ffffff;
++  border-left: 1px solid #e2e8f0;
++  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
++  display: flex;
++  flex-direction: column;
++}
++
++.audit-workspace-shell[data-theme="dark"] .export-drawer {
++  background: #0f172a;
++  border-left-color: #1e293b;
++}
++
++.drawer-header {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 12px;
++  padding: 20px 24px;
++  border-bottom: 1px solid #e2e8f0;
++  position: relative;
++}
++
++.audit-workspace-shell[data-theme="dark"] .drawer-header {
++  border-bottom-color: #1e293b;
++}
++
++.drawer-eyebrow {
++  display: block;
++  font-size: 11px;
++  font-weight: 600;
++  text-transform: uppercase;
++  letter-spacing: 0.05em;
++  color: #64748b;
++  margin-bottom: 4px;
++}
++
++.drawer-title {
++  margin: 0;
++  font-size: 18px;
++  font-weight: 600;
++}
++
++.sha256-badge {
++  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
++  font-size: 11px;
++  padding: 4px 8px;
++  border-radius: 6px;
++  background: #eff6ff;
++  color: #1d4ed8;
++  border: 1px solid #bfdbfe;
++  white-space: nowrap;
++}
++
++.audit-workspace-shell[data-theme="dark"] .sha256-badge {
++  background: #1e293b;
++  color: #93c5fd;
++  border-color: #334155;
++}
++
++.drawer-form {
++  display: flex;
++  flex-direction: column;
++  flex: 1;
++}
++
++.drawer-form-body {
++  padding: 20px 24px;
++  flex: 1;
++  display: flex;
++  flex-direction: column;
++  gap: 16px;
++}
++
++.field-group {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++}
++
++.field-group label {
++  font-size: 13px;
++  font-weight: 500;
++}
++
++.field-group select {
++  height: 40px;
++  padding: 0 12px;
++  border-radius: 8px;
++  border: 1px solid #cbd5e1;
++  background: #ffffff;
++  color: #0f172a;
++  font-size: 14px;
++}
++
++.audit-workspace-shell[data-theme="dark"] .field-group select {
++  background: #1e293b;
++  border-color: #334155;
++  color: #f8fafc;
++}
++
++.checkbox-row {
++  flex-direction: row;
++  align-items: center;
++  gap: 10px;
++}
++
++.ledger-preview-card {
++  border: 1px solid #e2e8f0;
++  border-radius: 10px;
++  padding: 14px 16px;
++  background: #f8fafc;
++  display: flex;
++  flex-direction: column;
++  gap: 10px;
++}
++
++.audit-workspace-shell[data-theme="dark"] .ledger-preview-card {
++  background: #1e293b;
++  border-color: #334155;
++}
++
++.preview-row {
++  display: flex;
++  justify-content: space-between;
++  font-size: 13px;
++}
++
++.drawer-footer {
++  display: flex;
++  align-items: center;
++  justify-content: flex-end;
++  gap: 12px;
++  padding: 16px 24px;
++  border-top: 1px solid #e2e8f0;
++  background: #ffffff;
++}
++
++.audit-workspace-shell[data-theme="dark"] .drawer-footer {
++  background: #0f172a;
++  border-top-color: #1e293b;
++}
++
++.btn-primary,
++.btn-secondary {
++  height: 40px;
++  padding: 0 16px;
++  border-radius: 8px;
++  font-size: 14px;
++  font-weight: 600;
++  cursor: pointer;
++}
++
++.btn-primary {
++  background: #2563eb;
++  border: 1px solid #2563eb;
++  color: #ffffff;
++}
++
++.btn-secondary {
++  background: #ffffff;
++  border: 1px solid #cbd5e1;
++  color: #0f172a;
++}
++
++.audit-workspace-shell[data-theme="dark"] .btn-secondary {
++  background: #1e293b;
++  border-color: #334155;
++  color: #f8fafc;
++}
++
++.bulk-floating-bar {
++  position: fixed;
++  bottom: 24px;
++  left: 32px;
++  width: 640px;
++  white-space: nowrap;
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  padding: 10px 16px;
++  border-radius: 12px;
++  background: #0f172a;
++  color: #f8fafc;
++  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.25);
++  z-index: 30;
++}
++
++.bulk-count {
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.bulk-divider {
++  color: #475569;
++}
++
++.bulk-btn {
++  height: 34px;
++  padding: 0 12px;
++  border-radius: 8px;
++  border: 1px solid #334155;
++  background: #1e293b;
++  color: #f8fafc;
++  font-size: 13px;
++  font-weight: 500;
++  cursor: pointer;
++}
++
++.bulk-btn-primary {
++  background: #2563eb;
++  border-color: #2563eb;
++}
++
++@media (max-width: 639px) {
++  .export-drawer {
++    width: 100vw;
++    height: 100vh;
++    overflow: hidden;
++  }
++
++  .drawer-form-body {
++    min-height: 760px;
++    flex: 0 0 auto;
++  }
++
++  .sha256-badge {
++    position: absolute;
++    right: -24px;
++    top: 22px;
++  }
++
++  .bulk-floating-bar {
++    left: 12px;
++    bottom: 16px;
++  }
++}

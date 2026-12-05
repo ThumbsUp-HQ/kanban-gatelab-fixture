@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: AuditExportDrawer renders dialog role and title
+ok 1 - AuditExportDrawer renders dialog role and title
+  ---
+  duration_ms: 2.052801
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer renders SHA-256 digest badge
+ok 2 - AuditExportDrawer renders SHA-256 digest badge
+  ---
+  duration_ms: 0.21557
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer provides ledger window select options
+ok 3 - AuditExportDrawer provides ledger window select options
+  ---
+  duration_ms: 0.161899
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer supports jsonl.sig and csv.sig signature formats
+ok 4 - AuditExportDrawer supports jsonl.sig and csv.sig signature formats
+  ---
+  duration_ms: 0.207652
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer defaults PII redaction checkbox to checked
+ok 5 - AuditExportDrawer defaults PII redaction checkbox to checked
+  ---
+  duration_ms: 0.160755
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer renders primary Sign & Download CTA button
+ok 6 - AuditExportDrawer renders primary Sign & Download CTA button
+  ---
+  duration_ms: 0.13818
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer renders Cancel button in footer
+ok 7 - AuditExportDrawer renders Cancel button in footer
+  ---
+  duration_ms: 0.211311
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer renders floating bulk toolbar with 4 actions
+ok 8 - AuditExportDrawer renders floating bulk toolbar with 4 actions
+  ---
+  duration_ms: 0.138507
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer displays selected count badge in toolbar
+ok 9 - AuditExportDrawer displays selected count badge in toolbar
+  ---
+  duration_ms: 0.403764
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer stylesheet defines light and dark themes
+ok 10 - AuditExportDrawer stylesheet defines light and dark themes
+  ---
+  duration_ms: 0.443559
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer stylesheet includes mobile media query
+ok 11 - AuditExportDrawer stylesheet includes mobile media query
+  ---
+  duration_ms: 0.270183
+  type: 'test'
+  ...
+# Subtest: AuditExportDrawer displays hash chain verification status
+ok 12 - AuditExportDrawer displays hash chain verification status
+  ---
+  duration_ms: 0.119387
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 157.337864
