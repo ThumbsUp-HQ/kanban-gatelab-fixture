@@ -1,0 +1,8 @@
+1c6b343ae1fc667d8a45616739ac11e3f0d0a26e6a7700007dc9213ff8f93274  src/gatelab/diagnostic_scrubber.py
+dca5e299e53eab9cbabaeb1955df2b9768ae3bb7cf9fb92077d80890d723ae5e  tests/test_diagnostic_scrubber.py
+7bc429d3a9508594229641c81358b211869b42795f9b653cee05ad29874549fb  docs/qa/GATELAB-6/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-6/build-check.txt
+e80695855d75e1b487a2da9104f98e67e3c51674a851bb3736b67002c5bc161b  docs/qa/GATELAB-6/git-diff.patch
+b91265f7ee2987915dcb399d8617ed96e68ebd1106465cea3265b8623568734f  docs/qa/GATELAB-6/message-to-reality-checker.md
+94c04db115471e8ad28006480e624650d579da13aa7a0304b8efcf2bc100787a  docs/qa/GATELAB-6/ui-specialist-review.md
+bd3b0b00e0beb79fea00498dab34ddd09ebd72a920c3c45fc4f61dbdde2ffc90  docs/qa/GATELAB-6/unit-test-results.txt
