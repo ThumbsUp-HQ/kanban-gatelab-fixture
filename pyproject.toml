@@ -1,0 +1,11 @@
+[project]
+name = "gatelab"
+version = "0.1.0"
+description = "Gate Calibration Lab production-style Python & UI service fixture"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_mode = "auto"
