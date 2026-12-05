@@ -1,0 +1,37 @@
+/home/adamoutler/kanban/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:300: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the "fixture" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-9.2.0, pluggy-1.7.0 -- /home/adamoutler/kanban/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.5, asyncio-1.4.1.post1, cov-7.1.0, xdist-3.8.0, socket-0.8.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 14 items
+
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_accepts_public_https_for_aal2_admin PASSED [  7%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_rejects_unauthenticated_caller PASSED [ 14%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_rejects_non_admin_caller PASSED [ 21%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_rejects_aal1_admin_caller PASSED [ 28%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped[http://127.0.0.1:8080/hook] PASSED [ 35%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped[http://10.0.0.5/hook] PASSED [ 42%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped[http://169.254.169.254/latest/meta-data/] PASSED [ 50%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped[http://[::ffff:169.254.169.254]/latest/meta-data/] PASSED [ 57%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped[http://[::1]/hook] PASSED [ 64%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_blocks_dns_resolving_to_private_ip PASSED [ 71%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_rejects_invalid_scheme PASSED [ 78%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_handles_dns_failure PASSED [ 85%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_validate_target_handles_empty_dns_result PASSED [ 92%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_admin_webhooks.py::test_trigger_test_delivery_succeeds_for_aal2_admin PASSED [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.7-final-0 ________________
+
+Name                                                                                                                                               Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+/home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/src/gatelab/admin_webhooks.py      70      3     18      1    95%   75, 80-81
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                                                                                                 70      3     18      1    95%
+============================== 14 passed in 0.27s ==============================

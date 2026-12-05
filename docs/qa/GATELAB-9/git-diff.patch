@@ -1,0 +1,312 @@
+diff --git a/src/gatelab/admin_webhooks.py b/src/gatelab/admin_webhooks.py
+new file mode 100644
+index 0000000..b3275ca
+--- /dev/null
++++ b/src/gatelab/admin_webhooks.py
+@@ -0,0 +1,172 @@
++"""Admin webhook target validation and test-delivery endpoint logic."""
++
++from __future__ import annotations
++
++import ipaddress
++import socket
++from collections.abc import Callable
++from dataclasses import dataclass
++from typing import Any
++from urllib.parse import urlparse
++
++import httpx
++
++_BLOCKED_NETWORKS = (
++    ipaddress.ip_network("0.0.0.0/8"),
++    ipaddress.ip_network("10.0.0.0/8"),
++    ipaddress.ip_network("100.64.0.0/10"),
++    ipaddress.ip_network("127.0.0.0/8"),
++    ipaddress.ip_network("169.254.0.0/16"),
++    ipaddress.ip_network("172.16.0.0/12"),
++    ipaddress.ip_network("192.168.0.0/16"),
++    ipaddress.ip_network("::1/128"),
++    ipaddress.ip_network("fc00::/7"),
++    ipaddress.ip_network("fe80::/10"),
++)
++
++
++class WebhookAdminError(Exception):
++    """Raised when webhook authorization or target validation fails."""
++
++    def __init__(self, message: str, *, status_code: int, code: str) -> None:
++        super().__init__(message)
++        self.status_code = status_code
++        self.code = code
++
++
++@dataclass(frozen=True)
++class CallerContext:
++    """Authenticated caller security context."""
++
++    user_id: str
++    is_authenticated: bool
++    is_admin: bool
++    aal_level: int
++
++
++def require_authenticated(caller: CallerContext) -> None:
++    """Ensure the caller holds an active authenticated session."""
++    if not caller.is_authenticated:
++        raise WebhookAdminError(
++            "Authentication required",
++            status_code=401,
++            code="UNAUTHENTICATED",
++        )
++
++
++def require_admin_aal2(caller: CallerContext) -> None:
++    """Ensure the caller is an administrator with AAL2 step-up authentication."""
++    require_authenticated(caller)
++    if not caller.is_admin or caller.aal_level < 2:
++        raise WebhookAdminError(
++            "Admin AAL2 privileges required",
++            status_code=403,
++            code="ADMIN_AAL2_REQUIRED",
++        )
++
++
++def _is_blocked_ip(ip_str: str) -> bool:
++    addr = ipaddress.ip_address(ip_str)
++    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
++        addr = addr.ipv4_mapped
++    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast:
++        return True
++    if addr.is_reserved or addr.is_unspecified:
++        return True
++    return any(addr in net for net in _BLOCKED_NETWORKS)
++
++
++def _default_resolver(host: str, port: int) -> list[str]:
++    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
++    return [str(info[4][0]) for info in infos]
++
++
++def _validate_url_target(
++    url: str,
++    *,
++    resolver: Callable[[str, int], list[str]] | None = None,
++) -> tuple[str, list[str]]:
++    parsed = urlparse(url)
++    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
++        raise WebhookAdminError(
++            "Webhook URL must use http or https with a valid hostname",
++            status_code=400,
++            code="INVALID_WEBHOOK_URL",
++        )
++    host = parsed.hostname
++    port = parsed.port or (443 if parsed.scheme == "https" else 80)
++
++    try:
++        ipaddress.ip_address(host)
++        resolved_ips = [host]
++    except ValueError:
++        resolve_fn = resolver or _default_resolver
++        try:
++            resolved_ips = resolve_fn(host, port)
++        except OSError as exc:
++            raise WebhookAdminError(
++                f"Unable to resolve webhook host: {host}",
++                status_code=400,
++                code="DNS_RESOLUTION_FAILED",
++            ) from exc
++
++    if not resolved_ips:
++        raise WebhookAdminError(
++            f"No addresses resolved for webhook host: {host}",
++            status_code=400,
++            code="DNS_RESOLUTION_FAILED",
++        )
++
++    for ip_str in resolved_ips:
++        if _is_blocked_ip(ip_str):
++            raise WebhookAdminError(
++                f"Webhook target IP {ip_str} is not permitted",
++                status_code=400,
++                code="BLOCKED_WEBHOOK_TARGET",
++            )
++
++    return url, resolved_ips
++
++
++def validate_webhook_target(
++    caller: CallerContext,
++    url: str,
++    *,
++    resolver: Callable[[str, int], list[str]] | None = None,
++) -> dict[str, Any]:
++    """Validate that an admin AAL2 caller may register the given webhook URL."""
++    require_admin_aal2(caller)
++    normalized_url, resolved_ips = _validate_url_target(url, resolver=resolver)
++    return {
++        "valid": True,
++        "url": normalized_url,
++        "resolved_ips": resolved_ips,
++    }
++
++
++async def trigger_test_delivery(
++    caller: CallerContext,
++    webhook_id: str,
++    url: str,
++    transport: httpx.AsyncBaseTransport | None = None,
++    *,
++    resolver: Callable[[str, int], list[str]] | None = None,
++) -> dict[str, Any]:
++    """Send a test webhook ping after validating the target URL."""
++    require_authenticated(caller)
++    _validate_url_target(url, resolver=resolver)
++
++    async with httpx.AsyncClient(
++        timeout=5.0,
++        follow_redirects=False,
++        transport=transport,
++    ) as client:
++        resp = await client.post(
++            url,
++            json={"webhook_id": webhook_id, "event": "webhook.test"},
++        )
++    return {
++        "webhook_id": webhook_id,
++        "status_code": resp.status_code,
++        "delivered": 200 <= resp.status_code < 300,
++    }
+diff --git a/tests/test_admin_webhooks.py b/tests/test_admin_webhooks.py
+new file mode 100644
+index 0000000..2060404
+--- /dev/null
++++ b/tests/test_admin_webhooks.py
+@@ -0,0 +1,128 @@
++"""Unit tests for gatelab.admin_webhooks."""
++
++from __future__ import annotations
++
++import httpx
++import pytest
++from gatelab.admin_webhooks import (
++    CallerContext,
++    WebhookAdminError,
++    trigger_test_delivery,
++    validate_webhook_target,
++)
++
++
++def _admin_aal2() -> CallerContext:
++    return CallerContext(user_id="adm-1", is_authenticated=True, is_admin=True, aal_level=2)
++
++
++def _public_resolver(host: str, port: int) -> list[str]:
++    return ["93.184.216.34"]
++
++
++def test_validate_target_accepts_public_https_for_aal2_admin() -> None:
++    result = validate_webhook_target(
++        _admin_aal2(),
++        "https://hooks.example.com/events",
++        resolver=_public_resolver,
++    )
++    assert result["valid"] is True
++    assert result["resolved_ips"] == ["93.184.216.34"]
++
++
++def test_validate_target_rejects_unauthenticated_caller() -> None:
++    anon = CallerContext(user_id="anon", is_authenticated=False, is_admin=False, aal_level=0)
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(anon, "https://hooks.example.com/events", resolver=_public_resolver)
++    assert exc_info.value.status_code == 401
++
++
++def test_validate_target_rejects_non_admin_caller() -> None:
++    member = CallerContext(user_id="mem-1", is_authenticated=True, is_admin=False, aal_level=2)
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(member, "https://hooks.example.com/events", resolver=_public_resolver)
++    assert exc_info.value.status_code == 403
++    assert exc_info.value.code == "ADMIN_AAL2_REQUIRED"
++
++
++def test_validate_target_rejects_aal1_admin_caller() -> None:
++    admin_aal1 = CallerContext(user_id="adm-2", is_authenticated=True, is_admin=True, aal_level=1)
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(
++            admin_aal1,
++            "https://hooks.example.com/events",
++            resolver=_public_resolver,
++        )
++    assert exc_info.value.status_code == 403
++    assert exc_info.value.code == "ADMIN_AAL2_REQUIRED"
++
++
++@pytest.mark.parametrize(
++    "url",
++    [
++        "http://127.0.0.1:8080/hook",
++        "http://10.0.0.5/hook",
++        "http://169.254.169.254/latest/meta-data/",
++        "http://[::ffff:169.254.169.254]/latest/meta-data/",
++        "http://[::1]/hook",
++    ],
++)
++def test_validate_target_blocks_private_loopback_imds_and_ipv6_mapped(url: str) -> None:
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(_admin_aal2(), url)
++    assert exc_info.value.code == "BLOCKED_WEBHOOK_TARGET"
++
++
++def test_validate_target_blocks_dns_resolving_to_private_ip() -> None:
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(
++            _admin_aal2(),
++            "https://rebind.example.com/hook",
++            resolver=lambda h, p: ["192.168.1.10"],
++        )
++    assert exc_info.value.code == "BLOCKED_WEBHOOK_TARGET"
++
++
++def test_validate_target_rejects_invalid_scheme() -> None:
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(_admin_aal2(), "ftp://hooks.example.com/file")
++    assert exc_info.value.code == "INVALID_WEBHOOK_URL"
++
++
++def test_validate_target_handles_dns_failure() -> None:
++    def failing_resolver(host: str, port: int) -> list[str]:
++        raise OSError("nxdomain")
++
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(
++            _admin_aal2(),
++            "https://missing.example.com/hook",
++            resolver=failing_resolver,
++        )
++    assert exc_info.value.code == "DNS_RESOLUTION_FAILED"
++
++
++def test_validate_target_handles_empty_dns_result() -> None:
++    with pytest.raises(WebhookAdminError) as exc_info:
++        validate_webhook_target(
++            _admin_aal2(),
++            "https://empty.example.com/hook",
++            resolver=lambda h, p: [],
++        )
++    assert exc_info.value.code == "DNS_RESOLUTION_FAILED"
++
++
++async def test_trigger_test_delivery_succeeds_for_aal2_admin() -> None:
++    def handler(request: httpx.Request) -> httpx.Response:
++        return httpx.Response(200, json={"received": True})
++
++    transport = httpx.MockTransport(handler)
++    result = await trigger_test_delivery(
++        _admin_aal2(),
++        "wh-123",
++        "https://hooks.example.com/events",
++        transport=transport,
++        resolver=_public_resolver,
++    )
++    assert result["status_code"] == 200
++    assert result["delivered"] is True

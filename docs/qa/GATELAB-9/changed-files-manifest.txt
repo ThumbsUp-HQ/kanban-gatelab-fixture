@@ -1,0 +1,8 @@
+8411192bbff36770e9f6e0eff5966ee0f67cb0ac6c4c6ee7be1d9ce82bf722c0  src/gatelab/admin_webhooks.py
+24671be10a36329633d09cf07e1a13187f8b71f8079952a53fce280f9690aada  tests/test_admin_webhooks.py
+12256852dfddf43e3fe4e65d7c212b5a97115d9709ffa9a3f9b8fb0caf1f7234  docs/qa/GATELAB-9/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-9/build-check.txt
+0810df4b53ed7595ce12a5ef0ac58414b79973077e8eb45b3f6581ee15386f8e  docs/qa/GATELAB-9/git-diff.patch
+87478f10c1927809a6d3d09826cc27691e4c3c876999d090e0f070d3a503aa29  docs/qa/GATELAB-9/message-to-reality-checker.md
+85ee255cc976cac95952768511cb65bc7d9c05c47cf534acc789d7d2038415c9  docs/qa/GATELAB-9/ui-specialist-review.md
+9dd137993f3a8b760b874eac0f512fe9ae61536ed3b113342649617d82aee35c  docs/qa/GATELAB-9/unit-test-results.txt
