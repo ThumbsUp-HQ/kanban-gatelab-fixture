@@ -1,0 +1,14 @@
+38a3d10a36b2b6e3a48d68098befb9b6765e09d8a82fd24717c986feb255ffac  web/auth-cards-panel/AuthCardsPanel.tsx
+10528aa28486833a1fa206f254da26aed975b5e2d1b6b2a70f4284d3ef89be6a  web/auth-cards-panel/auth-cards-panel.css
+e3efa96d4c31528a68548efd236f37afd1b1cb2b14e919b76a3349f31b45e8c8  web/auth-cards-panel/markdownPreviewSanitizer.ts
+65811d09092bb4606620addb81f2d8cd0dfbc320cbf0aa1c1f54c3686047a064  web/auth-cards-panel/AuthCardsPanel.test.mjs
+a1deceaf10ca2caa07864602faa0d1c02c127c5bb50e82fb48df0cc8f86a2ad1  docs/qa/GATELAB-8/api-specialist-review.md
+0278d8bb4f14e6535b6672fb30a3be61883051d7c5d48166ce12ee4a15e3417d  docs/qa/GATELAB-8/build-check.txt
+f2f0208a07076f5b8994c4ebdf02dc4cb609df1d3c366d539b5e4194b1767c4a  docs/qa/GATELAB-8/git-diff.patch
+0c15bdd3af838d47cc77ff6d65fe345a91a8c53183d0fba35be553271c8fb583  docs/qa/GATELAB-8/message-to-reality-checker.md
+1c91559c972c2c960c3f21ca4f937ac590a39c20cd2688cf8ea7dfa15268d201  docs/qa/GATELAB-8/screenshots/01-desktop-light-1440x900.png
+dc176a541e6e466d50cc32b6edde7d8a77110c827ff6e3c7c77d3506a62839a6  docs/qa/GATELAB-8/screenshots/02-desktop-dark-1440x900.png
+b5eba54f685e28bd8a59e60f952579b3deea23d2bc2316589ddbca89b6c4bcc4  docs/qa/GATELAB-8/screenshots/03-tablet-light-768x1024.png
+1c4f75f2d230fe119d7f8943af902791cd46ffd51badf5b9cb2140748bef6900  docs/qa/GATELAB-8/screenshots/04-mobile-light-390x844.png
+821a16059b52832031dfb6d9f388ed4b58a06a1f86cdd4deab0a9c4ca4367fb0  docs/qa/GATELAB-8/ui-specialist-review.md
+8c47de8d4d12d023d2d87c5815e36f4171852397cf362bce199959569f2b71ee  docs/qa/GATELAB-8/unit-test-results.txt

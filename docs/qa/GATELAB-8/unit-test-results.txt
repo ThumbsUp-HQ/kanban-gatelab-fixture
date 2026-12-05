@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: AuthCardsPanel renders Break-Glass Lockout Prevention Banner
+ok 1 - AuthCardsPanel renders Break-Glass Lockout Prevention Banner
+  ---
+  duration_ms: 1.979023
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel renders WebAuthn rp.id ASCII FQDN pill
+ok 2 - AuthCardsPanel renders WebAuthn rp.id ASCII FQDN pill
+  ---
+  duration_ms: 0.213083
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel includes styled SVG icon reorder buttons
+ok 3 - AuthCardsPanel includes styled SVG icon reorder buttons
+  ---
+  duration_ms: 0.138798
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel supports light and dark themes
+ok 4 - AuthCardsPanel supports light and dark themes
+  ---
+  duration_ms: 0.131955
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel imports sanitizeMarkdownPreview
+ok 5 - AuthCardsPanel imports sanitizeMarkdownPreview
+  ---
+  duration_ms: 0.21624
+  type: 'test'
+  ...
+# Subtest: markdownPreviewSanitizer strips script tags
+ok 6 - markdownPreviewSanitizer strips script tags
+  ---
+  duration_ms: 0.122028
+  type: 'test'
+  ...
+# Subtest: markdownPreviewSanitizer strips javascript: URI schemes
+ok 7 - markdownPreviewSanitizer strips javascript: URI schemes
+  ---
+  duration_ms: 0.201434
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel renders responsive two-column grid on desktop
+ok 8 - AuthCardsPanel renders responsive two-column grid on desktop
+  ---
+  duration_ms: 0.18023
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel collapses grid to single column below 767px
+ok 9 - AuthCardsPanel collapses grid to single column below 767px
+  ---
+  duration_ms: 0.385411
+  type: 'test'
+  ...
+# Subtest: AuthCardsPanel displays Enabled and Disabled status badges
+ok 10 - AuthCardsPanel displays Enabled and Disabled status badges
+  ---
+  duration_ms: 0.405532
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 157.297041

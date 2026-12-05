@@ -1,0 +1,7 @@
+Frontend Asset & Syntax Check: GATELAB-8
+Component: web/auth-cards-panel/AuthCardsPanel.tsx
+Stylesheet: web/auth-cards-panel/auth-cards-panel.css
+Sanitizer: web/auth-cards-panel/markdownPreviewSanitizer.ts
+Test Suite: node --test web/auth-cards-panel/AuthCardsPanel.test.mjs (10/10 PASS)
+Screenshot Render: 4 viewports rendered via Chromium (1440x900 light, 1440x900 dark, 768x1024 light, 390x844 light)
+Status: PASS

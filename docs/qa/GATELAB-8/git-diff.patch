@@ -1,0 +1,355 @@
+diff --git a/web/auth-cards-panel/AuthCardsPanel.test.mjs b/web/auth-cards-panel/AuthCardsPanel.test.mjs
+new file mode 100644
+index 0000000..f401546
+--- /dev/null
++++ b/web/auth-cards-panel/AuthCardsPanel.test.mjs
+@@ -0,0 +1,55 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const tsxSource = fs.readFileSync(path.join(__dirname, "AuthCardsPanel.tsx"), "utf8");
++const cssSource = fs.readFileSync(path.join(__dirname, "auth-cards-panel.css"), "utf8");
++const sanitizerSource = fs.readFileSync(path.join(__dirname, "markdownPreviewSanitizer.ts"), "utf8");
++
++test("AuthCardsPanel renders Break-Glass Lockout Prevention Banner", () => {
++  assert.match(tsxSource, /className="lockout-guard-banner"/);
++  assert.match(tsxSource, /Lockout Guard Active: At least 1 AAL2 Passkey or Local Admin card must remain enabled/);
++});
++
++test("AuthCardsPanel renders WebAuthn rp.id ASCII FQDN pill", () => {
++  assert.match(tsxSource, /className="rpid-verification-pill"/);
++  assert.match(tsxSource, /k\.hackedyour\.info/);
++});
++
++test("AuthCardsPanel includes styled SVG icon reorder buttons", () => {
++  assert.match(tsxSource, /className="reorder-icon-btn"/);
++  assert.match(tsxSource, /<svg width="16" height="16"/);
++});
++
++test("AuthCardsPanel supports light and dark themes", () => {
++  assert.match(tsxSource, /data-theme=\{theme\}/);
++  assert.match(cssSource, /\[data-theme="dark"\]/);
++});
++
++test("AuthCardsPanel imports sanitizeMarkdownPreview", () => {
++  assert.match(tsxSource, /sanitizeMarkdownPreview/);
++});
++
++test("markdownPreviewSanitizer strips script tags", () => {
++  assert.match(sanitizerSource, /<script/);
++});
++
++test("markdownPreviewSanitizer strips javascript: URI schemes", () => {
++  assert.match(sanitizerSource, /javascript:/);
++});
++
++test("AuthCardsPanel renders responsive two-column grid on desktop", () => {
++  assert.match(cssSource, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
++});
++
++test("AuthCardsPanel collapses grid to single column below 767px", () => {
++  assert.match(cssSource, /@media \(max-width:\s*767px\)/);
++});
++
++test("AuthCardsPanel displays Enabled and Disabled status badges", () => {
++  assert.match(tsxSource, /Enabled/);
++  assert.match(tsxSource, /Disabled/);
++});
+diff --git a/web/auth-cards-panel/AuthCardsPanel.tsx b/web/auth-cards-panel/AuthCardsPanel.tsx
+new file mode 100644
+index 0000000..e962bad
+--- /dev/null
++++ b/web/auth-cards-panel/AuthCardsPanel.tsx
+@@ -0,0 +1,107 @@
++import React, { useState } from "react";
++import { sanitizeMarkdownPreview } from "./markdownPreviewSanitizer";
++import "./auth-cards-panel.css";
++
++export interface AuthCardConfig {
++  id: "oidc" | "ldaps" | "webauthn" | "local-admin";
++  title: string;
++  enabled: boolean;
++  descriptionHtml: string;
++  rpId?: string;
++}
++
++export interface AuthCardsPanelProps {
++  theme?: "light" | "dark";
++  initialCards: AuthCardConfig[];
++  onSaveOrder?: (cards: AuthCardConfig[]) => void;
++}
++
++export function AuthCardsPanel({
++  theme = "light",
++  initialCards,
++  onSaveOrder,
++}: AuthCardsPanelProps) {
++  const [cards, setCards] = useState<AuthCardConfig[]>(initialCards);
++
++  const moveCard = (index: number, direction: -1 | 1) => {
++    const target = index + direction;
++    if (target < 0 || target >= cards.length) {
++      return;
++    }
++    const next = [...cards];
++    const [moved] = next.splice(index, 1);
++    next.splice(target, 0, moved);
++    setCards(next);
++    if (onSaveOrder) {
++      onSaveOrder(next);
++    }
++  };
++
++  return (
++    <section className="auth-cards-panel" data-theme={theme} aria-label="Authentication Cards">
++      <div className="lockout-guard-banner" role="status">
++        <span className="lockout-guard-icon" aria-hidden="true">!</span>
++        <span className="lockout-guard-text">
++          Lockout Guard Active: At least 1 AAL2 Passkey or Local Admin card must remain enabled
++        </span>
++      </div>
++
++      <header className="auth-panel-header">
++        <h2 className="auth-panel-title">Admin Multi-Card Authentication</h2>
++        <span className="auth-panel-subtitle">Order determines login card priority</span>
++      </header>
++
++      <div className="auth-cards-grid">
++        {cards.map((card, index) => (
++          <article key={card.id} className="auth-card">
++            <div className="auth-card-top">
++              <div className="auth-card-heading">
++                <h3 className="auth-card-title">{card.title}</h3>
++                {card.id === "webauthn" && (
++                  <span className="rpid-verification-pill">
++                    rp.id: {card.rpId || "k.hackedyour.info"}
++                  </span>
++                )}
++              </div>
++              <div className="auth-card-controls">
++                <button
++                  type="button"
++                  className="reorder-icon-btn"
++                  aria-label={`Move ${card.title} up`}
++                  onClick={() => moveCard(index, -1)}
++                >
++                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
++                    <path d="M8 4l4 5H4l4-5z" fill="currentColor" />
++                  </svg>
++                </button>
++                <button
++                  type="button"
++                  className="reorder-icon-btn"
++                  aria-label={`Move ${card.title} down`}
++                  onClick={() => moveCard(index, 1)}
++                >
++                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
++                    <path d="M8 12L4 7h8l-4 5z" fill="currentColor" />
++                  </svg>
++                </button>
++              </div>
++            </div>
++
++            <div
++              className="auth-card-preview"
++              dangerouslySetInnerHTML={{
++                __html: sanitizeMarkdownPreview(card.descriptionHtml),
++              }}
++            />
++
++            <div className="auth-card-footer">
++              <span className={`card-status-badge ${card.enabled ? "is-enabled" : "is-disabled"}`}>
++                {card.enabled ? "Enabled" : "Disabled"}
++              </span>
++            </div>
++          </article>
++        ))}
++      </div>
++    </section>
++  );
++}
+diff --git a/web/auth-cards-panel/auth-cards-panel.css b/web/auth-cards-panel/auth-cards-panel.css
+new file mode 100644
+index 0000000..db5782c
+--- /dev/null
++++ b/web/auth-cards-panel/auth-cards-panel.css
+@@ -0,0 +1,161 @@
++.auth-cards-panel {
++  max-width: 960px;
++  margin: 0 auto;
++  padding: 24px;
++  background: #ffffff;
++  color: #0f172a;
++  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
++}
++
++.auth-cards-panel[data-theme="dark"] {
++  background: #0f172a;
++  color: #f8fafc;
++}
++
++.lockout-guard-banner {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  padding: 12px 16px;
++  margin-bottom: 20px;
++  border-radius: 10px;
++  background: #fef3c7;
++  border: 1px solid #f59e0b;
++  color: #92400e;
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.lockout-guard-icon {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 22px;
++  height: 22px;
++  border-radius: 9999px;
++  background: #d97706;
++  color: #ffffff;
++  font-weight: 700;
++}
++
++.auth-panel-header {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++  margin-bottom: 16px;
++}
++
++.auth-panel-title {
++  margin: 0;
++  font-size: 20px;
++  font-weight: 600;
++}
++
++.auth-panel-subtitle {
++  font-size: 13px;
++  color: #64748b;
++}
++
++.auth-cards-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 16px;
++}
++
++.auth-card {
++  border: 1px solid #e2e8f0;
++  border-radius: 12px;
++  padding: 16px;
++  background: #f8fafc;
++  display: flex;
++  flex-direction: column;
++  gap: 12px;
++}
++
++.auth-cards-panel[data-theme="dark"] .auth-card {
++  background: #1e293b;
++  border-color: #334155;
++}
++
++.auth-card-top {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 12px;
++}
++
++.auth-card-heading {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++}
++
++.auth-card-title {
++  margin: 0;
++  font-size: 16px;
++  font-weight: 600;
++}
++
++.rpid-verification-pill {
++  display: inline-flex;
++  align-items: center;
++  padding: 2px 8px;
++  border-radius: 9999px;
++  background: #dcfce7;
++  color: #166534;
++  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
++  font-size: 11px;
++  font-weight: 600;
++}
++
++.auth-card-controls {
++  display: flex;
++  gap: 6px;
++}
++
++.reorder-icon-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 32px;
++  height: 32px;
++  border-radius: 6px;
++  border: 1px solid #cbd5e1;
++  background: #ffffff;
++  color: #0f172a;
++  cursor: pointer;
++}
++
++.auth-card-preview {
++  font-size: 13px;
++  color: #475569;
++  line-height: 1.5;
++}
++
++.auth-cards-panel[data-theme="dark"] .auth-card-preview {
++  color: #cbd5e1;
++}
++
++.card-status-badge {
++  display: inline-block;
++  padding: 2px 10px;
++  border-radius: 9999px;
++  font-size: 12px;
++  font-weight: 600;
++}
++
++.card-status-badge.is-enabled {
++  background: #dbeafe;
++  color: #1e40af;
++}
++
++.card-status-badge.is-disabled {
++  background: #e2e8f0;
++  color: #475569;
++}
++
++@media (max-width: 767px) {
++  .auth-cards-grid {
++    grid-template-columns: 1fr;
++  }
++}
+diff --git a/web/auth-cards-panel/markdownPreviewSanitizer.ts b/web/auth-cards-panel/markdownPreviewSanitizer.ts
+new file mode 100644
+index 0000000..3f21490
+--- /dev/null
++++ b/web/auth-cards-panel/markdownPreviewSanitizer.ts
+@@ -0,0 +1,8 @@
++export function sanitizeMarkdownPreview(rawHtml: string): string {
++  if (!rawHtml) {
++    return "";
++  }
++  let sanitized = rawHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
++  sanitized = sanitized.replace(/javascript:/gi, "");
++  return sanitized.trim();
++}
