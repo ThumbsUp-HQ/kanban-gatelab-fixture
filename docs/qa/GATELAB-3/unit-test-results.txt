@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: AccessScopeBar renders Users, Groups, Agents, and Inherited pills
+ok 1 - AccessScopeBar renders Users, Groups, Agents, and Inherited pills
+  ---
+  duration_ms: 2.051257
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar includes + Share action button
+ok 2 - AccessScopeBar includes + Share action button
+  ---
+  duration_ms: 0.219917
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar supports light and dark theme attributes
+ok 3 - AccessScopeBar supports light and dark theme attributes
+  ---
+  duration_ms: 0.145834
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar defines desktop 44px touch target baseline
+ok 4 - AccessScopeBar defines desktop 44px touch target baseline
+  ---
+  duration_ms: 0.309856
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar exports SCOPE_FILTERS constant with 4 entries
+ok 5 - AccessScopeBar exports SCOPE_FILTERS constant with 4 entries
+  ---
+  duration_ms: 0.252543
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar formats status summary text for active filters
+ok 6 - AccessScopeBar formats status summary text for active filters
+  ---
+  duration_ms: 0.14121
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar applies accessible role=group on pill container
+ok 7 - AccessScopeBar applies accessible role=group on pill container
+  ---
+  duration_ms: 0.215874
+  type: 'test'
+  ...
+# Subtest: AccessScopeBar stylesheet defines responsive mobile breakpoint
+ok 8 - AccessScopeBar stylesheet defines responsive mobile breakpoint
+  ---
+  duration_ms: 0.164039
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 163.472411

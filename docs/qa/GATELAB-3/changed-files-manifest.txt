@@ -1,0 +1,13 @@
+51be8d0fc3e2ac6e9561b95a97aecaba94a6c1eb0234eeae4f56b18f4aa38a74  web/access-scope-bar/AccessScopeBar.tsx
+8720d6a5c22bd06d6bfbfb3633ee4c0c84857779f96add89571c824abfb686fd  web/access-scope-bar/access-scope-bar.css
+ad90f16d7544e81d8a54a9571e4201047f4041f9c1f6f1e1429aa0e9ffc4a462  web/access-scope-bar/AccessScopeBar.test.mjs
+e084d323ade73ed2588c45817988e1984ec25b79114ef45e73238af2dcf15402  docs/qa/GATELAB-3/api-specialist-review.md
+d4dafae443fc267df6d66394ed7e16021e706e825d148293e4d3d54692d47418  docs/qa/GATELAB-3/build-check.txt
+1c94f8ae5069cc1933f06d614bee4534ec840f9b2aef07930be925e2ebb1e095  docs/qa/GATELAB-3/git-diff.patch
+e002369b5246444d79aef8692f5c31af8345e1f225ff16e2a43aa42e7452733d  docs/qa/GATELAB-3/message-to-reality-checker.md
+0195d6e4b2a13cdc1576506cc38b9174d3b9a42c855229f0893ec2bc69a479a2  docs/qa/GATELAB-3/screenshots/01-desktop-light-1440x900.png
+7eba5d3cf8ff1aa159d5aec6342abc4d6b24345732aa5bfc9738a660235154e6  docs/qa/GATELAB-3/screenshots/02-desktop-dark-1440x900.png
+a2f78adb863a079a67c38af9acab1c849f728dd446b9432a56ea7061a22fd423  docs/qa/GATELAB-3/screenshots/03-tablet-light-768x1024.png
+6249d4dc30456dcabfa07b86a39f9e004ba7910b9fa890030d3f8c13db3f085a  docs/qa/GATELAB-3/screenshots/04-mobile-light-390x844.png
+b49597293dfb4e6c50e568626364942f56dd1d14353267d26c366b22b5b0e390  docs/qa/GATELAB-3/ui-specialist-review.md
+ead198c3bfe9a234bbd821688463223243ce1b9dfa168cea9fe649f4b9abf50c  docs/qa/GATELAB-3/unit-test-results.txt
