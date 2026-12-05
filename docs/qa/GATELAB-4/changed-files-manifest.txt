@@ -1,0 +1,8 @@
+ea931224ec5976848493abf31a0aac333d683e8869bf152beb053c1fa6bc40ef  src/gatelab/export_guard.py
+9ffc0c5cd4f9b100c3a604db5d608f119fd2b7a2a503f87fcf78300b481fce84  tests/test_export_guard.py
+5bf9f5a5885176a1aef54d949aad90a1a7bbe73312471ed4c23928f7bbe78f0c  docs/qa/GATELAB-4/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-4/build-check.txt
+6ee0c8c89c9340b1e44b019631c8a81a67e6bf78fcba138f6a8d9176684d85f1  docs/qa/GATELAB-4/git-diff.patch
+7c8d4365ed4305a5ab92ece2b63e94b258c8fe575d6703d1a15edce5c239e16c  docs/qa/GATELAB-4/message-to-reality-checker.md
+f394a980fbbf4a6ffb82d28ea1d2fcdf3a2d79677511852dfc4029e8dee077b9  docs/qa/GATELAB-4/ui-specialist-review.md
+ca23ed0cce84aefa7608fa8706e1dd11fcc2ebf7a0a8e7af6e2ef361867b0696  docs/qa/GATELAB-4/unit-test-results.txt
