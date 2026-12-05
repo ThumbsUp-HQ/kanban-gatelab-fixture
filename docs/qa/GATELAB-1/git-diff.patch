@@ -1,0 +1,303 @@
+diff --git a/src/gatelab/idempotency.py b/src/gatelab/idempotency.py
+new file mode 100644
+index 0000000..9186250
+--- /dev/null
++++ b/src/gatelab/idempotency.py
+@@ -0,0 +1,145 @@
++"""Request idempotency store with SHA-256 payload fingerprinting."""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import time
++from collections.abc import Callable
++from dataclasses import dataclass, field
++from typing import Any
++
++MAX_IDEMPOTENCY_KEY_LENGTH = 128
++
++
++class IdempotencyError(Exception):
++    """Base error for idempotency validation and conflict failures."""
++
++    def __init__(self, message: str, *, status_code: int, code: str) -> None:
++        super().__init__(message)
++        self.status_code = status_code
++        self.code = code
++
++
++class InvalidIdempotencyKeyError(IdempotencyError):
++    """Raised when the Idempotency-Key header is malformed."""
++
++    def __init__(self, message: str) -> None:
++        super().__init__(message, status_code=400, code="INVALID_IDEMPOTENCY_KEY")
++
++
++class IdempotencyConflictError(IdempotencyError):
++    """Raised when an idempotency key is reused with a different payload."""
++
++    def __init__(self, message: str = "Idempotency key reused with different payload") -> None:
++        super().__init__(message, status_code=409, code="IDEMPOTENCY_PAYLOAD_MISMATCH")
++
++
++@dataclass(frozen=True)
++class IdempotencyResponse:
++    """HTTP-style response returned by IdempotencyStore."""
++
++    status_code: int
++    body: Any
++    headers: dict[str, str] = field(default_factory=dict)
++
++
++@dataclass
++class _CachedEntry:
++    fingerprint: str
++    status_code: int
++    body: Any
++    headers: dict[str, str]
++    expires_at: float
++
++
++def _validate_key(key: str) -> None:
++    if not key or len(key) > MAX_IDEMPOTENCY_KEY_LENGTH:
++        raise InvalidIdempotencyKeyError(
++            f"Idempotency-Key must be between 1 and {MAX_IDEMPOTENCY_KEY_LENGTH} characters"
++        )
++    if not all(32 <= ord(ch) <= 126 for ch in key):
++        raise InvalidIdempotencyKeyError(
++            "Idempotency-Key must contain only printable ASCII characters"
++        )
++
++
++def _compute_fingerprint(payload: bytes | str | dict[str, Any] | list[Any] | None) -> str:
++    if payload is None:
++        raw = b""
++    elif isinstance(payload, bytes):
++        raw = payload
++    elif isinstance(payload, str):
++        raw = payload.encode("utf-8")
++    else:
++        raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
++    return hashlib.sha256(raw).hexdigest()
++
++
++class IdempotencyStore:
++    """In-memory TTL-backed idempotency store for mutating API endpoints."""
++
++    def __init__(
++        self,
++        *,
++        ttl_seconds: int = 3600,
++        clock: Callable[[], float] | None = None,
++    ) -> None:
++        if ttl_seconds <= 0:
++            raise ValueError("ttl_seconds must be positive")
++        self.ttl_seconds = ttl_seconds
++        self._clock = clock or time.monotonic
++        self._entries: dict[str, _CachedEntry] = {}
++
++    def purge_expired(self) -> int:
++        """Remove expired entries and return the number of purged records."""
++        now = self._clock()
++        expired = [k for k, entry in self._entries.items() if entry.expires_at <= now]
++        for key in expired:
++            del self._entries[key]
++        return len(expired)
++
++    def execute(
++        self,
++        key: str,
++        payload: bytes | str | dict[str, Any] | list[Any] | None,
++        handler: Callable[[], tuple[int, Any, dict[str, str] | None]],
++    ) -> IdempotencyResponse:
++        """Execute handler or return cached response for an idempotency key."""
++        _validate_key(key)
++        fingerprint = _compute_fingerprint(payload)
++        now = self._clock()
++
++        existing = self._entries.get(key)
++        if existing is not None:
++            if existing.expires_at <= now:
++                del self._entries[key]
++            else:
++                if existing.fingerprint != fingerprint:
++                    raise IdempotencyConflictError()
++                replay_headers = dict(existing.headers)
++                replay_headers["Idempotency-Key"] = key
++                replay_headers["X-Idempotency-Replayed"] = "true"
++                return IdempotencyResponse(
++                    status_code=existing.status_code,
++                    body=existing.body,
++                    headers=replay_headers,
++                )
++
++        status_code, body, extra_headers = handler()
++        stored_headers = dict(extra_headers or {})
++        self._entries[key] = _CachedEntry(
++            fingerprint=fingerprint,
++            status_code=status_code,
++            body=body,
++            headers=stored_headers,
++            expires_at=now + self.ttl_seconds,
++        )
++
++        response_headers = dict(stored_headers)
++        response_headers["Idempotency-Key"] = key
++        return IdempotencyResponse(
++            status_code=status_code,
++            body=body,
++            headers=response_headers,
++        )
+diff --git a/tests/test_idempotency.py b/tests/test_idempotency.py
+new file mode 100644
+index 0000000..9cf1010
+--- /dev/null
++++ b/tests/test_idempotency.py
+@@ -0,0 +1,146 @@
++"""Unit tests for gatelab.idempotency."""
++
++from __future__ import annotations
++
++import pytest
++from gatelab.idempotency import (
++    MAX_IDEMPOTENCY_KEY_LENGTH,
++    IdempotencyConflictError,
++    IdempotencyStore,
++    InvalidIdempotencyKeyError,
++)
++
++
++class _FakeClock:
++    def __init__(self, initial: float = 1000.0) -> None:
++        self.now = initial
++
++    def __call__(self) -> float:
++        return self.now
++
++    def advance(self, seconds: float) -> None:
++        self.now += seconds
++
++
++def test_initial_execution_stores_and_returns_key_header() -> None:
++    store = IdempotencyStore()
++    calls = 0
++
++    def handler() -> tuple[int, dict[str, str], dict[str, str]]:
++        nonlocal calls
++        calls += 1
++        return 201, {"id": "iss_1"}, {"Content-Type": "application/json"}
++
++    resp = store.execute("req-001", {"title": "Create item"}, handler)
++    assert calls == 1
++    assert resp.status_code == 201
++    assert resp.body == {"id": "iss_1"}
++    assert resp.headers["Idempotency-Key"] == "req-001"
++    assert resp.headers["Content-Type"] == "application/json"
++
++
++def test_replay_returns_cached_response_without_reinvoking_handler() -> None:
++    store = IdempotencyStore()
++    calls = 0
++
++    def handler() -> tuple[int, dict[str, str], None]:
++        nonlocal calls
++        calls += 1
++        return 200, {"ok": True}, None
++
++    first = store.execute("req-002", {"a": 1, "b": 2}, handler)
++    second = store.execute("req-002", {"b": 2, "a": 1}, handler)
++    assert calls == 1
++    assert first.body == second.body
++    assert second.headers["Idempotency-Key"] == "req-002"
++    assert second.headers["X-Idempotency-Replayed"] == "true"
++
++
++def test_payload_mismatch_raises_409_conflict() -> None:
++    store = IdempotencyStore()
++    store.execute("req-003", {"amount": 100}, lambda: (201, {"ok": True}, None))
++
++    with pytest.raises(IdempotencyConflictError) as exc_info:
++        store.execute("req-003", {"amount": 200}, lambda: (201, {"ok": True}, None))
++
++    assert exc_info.value.status_code == 409
++    assert exc_info.value.code == "IDEMPOTENCY_PAYLOAD_MISMATCH"
++
++
++def test_expired_entry_allows_reexecution() -> None:
++    clock = _FakeClock()
++    store = IdempotencyStore(ttl_seconds=60, clock=clock)
++    calls = 0
++
++    def handler() -> tuple[int, dict[str, int], None]:
++        nonlocal calls
++        calls += 1
++        return 200, {"attempt": calls}, None
++
++    first = store.execute("req-004", "body", handler)
++    clock.advance(61)
++    second = store.execute("req-004", "body", handler)
++
++    assert calls == 2
++    assert first.body == {"attempt": 1}
++    assert second.body == {"attempt": 2}
++    assert "X-Idempotency-Replayed" not in second.headers
++
++
++def test_purge_expired_removes_only_stale_entries() -> None:
++    clock = _FakeClock()
++    store = IdempotencyStore(ttl_seconds=30, clock=clock)
++    store.execute("k1", b"one", lambda: (200, 1, None))
++    clock.advance(15)
++    store.execute("k2", b"two", lambda: (200, 2, None))
++    clock.advance(20)
++
++    purged = store.purge_expired()
++    assert purged == 1
++    assert store.execute("k2", b"two", lambda: (200, 99, None)).body == 2
++
++
++def test_empty_key_rejected() -> None:
++    store = IdempotencyStore()
++    with pytest.raises(InvalidIdempotencyKeyError) as exc_info:
++        store.execute("", b"{}", lambda: (200, {}, None))
++    assert exc_info.value.status_code == 400
++
++
++def test_overlong_key_rejected() -> None:
++    store = IdempotencyStore()
++    too_long = "x" * (MAX_IDEMPOTENCY_KEY_LENGTH + 1)
++    with pytest.raises(InvalidIdempotencyKeyError):
++        store.execute(too_long, b"{}", lambda: (200, {}, None))
++
++
++def test_max_length_key_accepted() -> None:
++    store = IdempotencyStore()
++    exact = "x" * MAX_IDEMPOTENCY_KEY_LENGTH
++    resp = store.execute(exact, b"{}", lambda: (200, {"ok": True}, None))
++    assert resp.headers["Idempotency-Key"] == exact
++
++
++def test_non_ascii_key_rejected() -> None:
++    store = IdempotencyStore()
++    with pytest.raises(InvalidIdempotencyKeyError):
++        store.execute("key-\u00e9", b"{}", lambda: (200, {}, None))
++
++
++def test_control_char_in_key_rejected() -> None:
++    store = IdempotencyStore()
++    with pytest.raises(InvalidIdempotencyKeyError):
++        store.execute("key\nline", b"{}", lambda: (200, {}, None))
++
++
++def test_none_and_bytes_payload_fingerprinting() -> None:
++    store = IdempotencyStore()
++    r1 = store.execute("none-key", None, lambda: (204, None, None))
++    r2 = store.execute("none-key", b"", lambda: (204, None, None))
++    assert r1.status_code == 204
++    assert r2.headers["X-Idempotency-Replayed"] == "true"
++
++
++def test_non_positive_ttl_raises_value_error() -> None:
++    with pytest.raises(ValueError):
++        IdempotencyStore(ttl_seconds=0)
