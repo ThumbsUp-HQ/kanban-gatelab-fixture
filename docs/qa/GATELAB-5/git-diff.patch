@@ -1,0 +1,358 @@
+diff --git a/src/gatelab/audit_api.py b/src/gatelab/audit_api.py
+new file mode 100644
+index 0000000..5d327fd
+--- /dev/null
++++ b/src/gatelab/audit_api.py
+@@ -0,0 +1,38 @@
++"""API handler for workspace audit event pagination."""
++
++from __future__ import annotations
++
++from typing import Any
++
++from gatelab.audit_repo import AuditCursor, AuditRepository
++
++
++async def get_workspace_audit_events(
++    repo: AuditRepository,
++    workspace_id: str,
++    cursor: str | None = None,
++    limit: int = 50,
++) -> dict[str, Any]:
++    """Return paginated audit events for a workspace in API response format."""
++    if not workspace_id:
++        raise ValueError("workspace_id is required")
++
++    decoded_cursor = AuditCursor.decode(cursor) if cursor is not None else None
++    page = await repo.list_events(
++        workspace_id,
++        after_cursor=decoded_cursor,
++        page_size=limit,
++    )
++    return {
++        "workspace_id": workspace_id,
++        "items": [
++            {
++                "event_id": item.event_id,
++                "actor_id": item.actor_id,
++                "action": item.action,
++                "created_at": item.created_at,
++            }
++            for item in page.items
++        ],
++        "next_cursor": page.next_cursor,
++    }
+diff --git a/src/gatelab/audit_repo.py b/src/gatelab/audit_repo.py
+new file mode 100644
+index 0000000..4d07890
+--- /dev/null
++++ b/src/gatelab/audit_repo.py
+@@ -0,0 +1,152 @@
++"""SQLite-backed audit ledger repository with keyset cursor pagination."""
++
++from __future__ import annotations
++
++import base64
++import json
++import sqlite3
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class AuditEvent:
++    """Single immutable audit ledger record."""
++
++    event_id: str
++    workspace_id: str
++    actor_id: str
++    action: str
++    created_at: int
++
++
++@dataclass(frozen=True)
++class AuditCursor:
++    """Opaque keyset cursor representing (created_at, event_id)."""
++
++    created_at: int
++    event_id: str
++
++    def encode(self) -> str:
++        """Encode cursor into a URL-safe base64 token."""
++        raw = json.dumps({"ts": self.created_at, "id": self.event_id}).encode("utf-8")
++        return base64.urlsafe_b64encode(raw).decode("ascii")
++
++    @classmethod
++    def decode(cls, token: str) -> AuditCursor:
++        """Decode an opaque cursor token back into an AuditCursor."""
++        try:
++            raw = base64.urlsafe_b64decode(token.encode("ascii"))
++            data = json.loads(raw.decode("utf-8"))
++            return cls(created_at=int(data["ts"]), event_id=str(data["id"]))
++        except Exception as exc:
++            raise ValueError("Invalid audit pagination cursor") from exc
++
++
++@dataclass(frozen=True)
++class AuditPage:
++    """Paginated slice of audit events with optional next cursor."""
++
++    items: list[AuditEvent]
++    next_cursor: str | None
++
++
++class AuditRepository:
++    """Repository for persisting and querying workspace audit events."""
++
++    def __init__(self, conn: sqlite3.Connection) -> None:
++        self._conn = conn
++
++    def ensure_schema(self) -> None:
++        """Create the audit_events table and keyset index if absent."""
++        self._conn.execute(
++            """
++            CREATE TABLE IF NOT EXISTS audit_events (
++                event_id TEXT PRIMARY KEY,
++                workspace_id TEXT NOT NULL,
++                actor_id TEXT NOT NULL,
++                action TEXT NOT NULL,
++                created_at INTEGER NOT NULL
++            )
++            """
++        )
++        self._conn.execute(
++            """
++            CREATE INDEX IF NOT EXISTS idx_audit_ws_ts_id
++            ON audit_events (workspace_id, created_at DESC, event_id DESC)
++            """
++        )
++        self._conn.commit()
++
++    def record_event(self, event: AuditEvent) -> None:
++        """Insert a single audit event into the ledger."""
++        self._conn.execute(
++            """
++            INSERT INTO audit_events (event_id, workspace_id, actor_id, action, created_at)
++            VALUES (?, ?, ?, ?, ?)
++            """,
++            (
++                event.event_id,
++                event.workspace_id,
++                event.actor_id,
++                event.action,
++                event.created_at,
++            ),
++        )
++        self._conn.commit()
++
++    async def list_events(
++        self,
++        workspace_id: str,
++        *,
++        cursor: AuditCursor | None = None,
++        limit: int = 50,
++    ) -> AuditPage:
++        """Fetch a page of audit events ordered by (created_at DESC, event_id DESC)."""
++        if limit <= 0 or limit > 200:
++            raise ValueError("limit must be between 1 and 200")
++
++        fetch_limit = limit + 1
++        if cursor is None:
++            rows = self._conn.execute(
++                """
++                SELECT event_id, workspace_id, actor_id, action, created_at
++                FROM audit_events
++                WHERE workspace_id = ?
++                ORDER BY created_at DESC, event_id DESC
++                LIMIT ?
++                """,
++                (workspace_id, fetch_limit),
++            ).fetchall()
++        else:
++            rows = self._conn.execute(
++                """
++                SELECT event_id, workspace_id, actor_id, action, created_at
++                FROM audit_events
++                WHERE workspace_id = ? AND created_at < ?
++                ORDER BY created_at DESC, event_id DESC
++                LIMIT ?
++                """,
++                (workspace_id, cursor.created_at, fetch_limit),
++            ).fetchall()
++
++        has_more = len(rows) > limit
++        page_rows = rows[:limit]
++        items = [
++            AuditEvent(
++                event_id=str(row[0]),
++                workspace_id=str(row[1]),
++                actor_id=str(row[2]),
++                action=str(row[3]),
++                created_at=int(row[4]),
++            )
++            for row in page_rows
++        ]
++        next_cursor = None
++        if has_more and items:
++            last = items[-1]
++            next_cursor = AuditCursor(
++                created_at=last.created_at,
++                event_id=last.event_id,
++            ).encode()
++
++        return AuditPage(items=items, next_cursor=next_cursor)
+diff --git a/tests/test_audit_pagination.py b/tests/test_audit_pagination.py
+new file mode 100644
+index 0000000..e69ad0c
+--- /dev/null
++++ b/tests/test_audit_pagination.py
+@@ -0,0 +1,150 @@
++"""Unit tests for gatelab.audit_repo and gatelab.audit_api."""
++
++from __future__ import annotations
++
++import sqlite3
++from unittest.mock import AsyncMock
++
++import pytest
++from gatelab.audit_api import get_workspace_audit_events
++from gatelab.audit_repo import AuditCursor, AuditEvent, AuditPage, AuditRepository
++
++
++def _make_repo() -> AuditRepository:
++    conn = sqlite3.connect(":memory:")
++    repo = AuditRepository(conn)
++    repo.ensure_schema()
++    return repo
++
++
++def _seed_events(repo: AuditRepository, timestamps: list[int], workspace: str = "ws-1") -> None:
++    for idx, ts in enumerate(timestamps, start=1):
++        repo.record_event(
++            AuditEvent(
++                event_id=f"{workspace}-evt-{idx:03d}",
++                workspace_id=workspace,
++                actor_id="usr-1",
++                action="issue.updated",
++                created_at=ts,
++            )
++        )
++
++
++async def test_repo_paginates_three_pages_with_distinct_timestamps() -> None:
++    repo = _make_repo()
++    _seed_events(repo, [100, 200, 300, 400, 500])
++
++    page1 = await repo.list_events("ws-1", limit=2)
++    assert [e.created_at for e in page1.items] == [500, 400]
++    assert page1.next_cursor is not None
++
++    page2 = await repo.list_events("ws-1", cursor=AuditCursor.decode(page1.next_cursor), limit=2)
++    assert [e.created_at for e in page2.items] == [300, 200]
++    assert page2.next_cursor is not None
++
++    page3 = await repo.list_events("ws-1", cursor=AuditCursor.decode(page2.next_cursor), limit=2)
++    assert [e.created_at for e in page3.items] == [100]
++    assert page3.next_cursor is None
++
++
++async def test_repo_isolates_workspaces() -> None:
++    repo = _make_repo()
++    _seed_events(repo, [100, 200], workspace="ws-a")
++    _seed_events(repo, [300], workspace="ws-b")
++
++    page = await repo.list_events("ws-a", limit=10)
++    assert len(page.items) == 2
++    assert all(item.workspace_id == "ws-a" for item in page.items)
++
++
++async def test_repo_empty_workspace_returns_empty_page() -> None:
++    repo = _make_repo()
++    page = await repo.list_events("ws-empty", limit=10)
++    assert page.items == []
++    assert page.next_cursor is None
++
++
++async def test_repo_rejects_invalid_limit() -> None:
++    repo = _make_repo()
++    with pytest.raises(ValueError, match="limit"):
++        await repo.list_events("ws-1", limit=0)
++    with pytest.raises(ValueError, match="limit"):
++        await repo.list_events("ws-1", limit=201)
++
++
++def test_cursor_roundtrip_and_invalid_token() -> None:
++    token = AuditCursor(created_at=1700000000, event_id="evt-99").encode()
++    decoded = AuditCursor.decode(token)
++    assert decoded == AuditCursor(created_at=1700000000, event_id="evt-99")
++
++    with pytest.raises(ValueError, match="Invalid audit pagination cursor"):
++        AuditCursor.decode("not-valid-base64!!!")
++
++
++async def test_api_returns_serialized_events_without_cursor() -> None:
++    repo = _make_repo()
++    repo.list_events = AsyncMock(
++        return_value=AuditPage(
++            items=[
++                AuditEvent(
++                    event_id="evt-1",
++                    workspace_id="ws-1",
++                    actor_id="usr-1",
++                    action="doc.created",
++                    created_at=500,
++                )
++            ],
++            next_cursor="tok-1",
++        )
++    )
++
++    payload = await get_workspace_audit_events(repo, "ws-1", limit=25)
++    assert payload["workspace_id"] == "ws-1"
++    assert payload["next_cursor"] == "tok-1"
++    assert payload["items"][0]["event_id"] == "evt-1"
++
++
++async def test_api_passes_decoded_cursor_to_repository() -> None:
++    repo = _make_repo()
++    repo.list_events = AsyncMock(return_value=AuditPage(items=[], next_cursor=None))
++    token = AuditCursor(created_at=400, event_id="evt-004").encode()
++
++    payload = await get_workspace_audit_events(repo, "ws-1", cursor=token, limit=10)
++    assert payload["items"] == []
++    repo.list_events.assert_awaited_once()
++
++
++async def test_api_requires_non_empty_workspace_id() -> None:
++    repo = _make_repo()
++    with pytest.raises(ValueError, match="workspace_id"):
++        await get_workspace_audit_events(repo, "")
++
++
++async def test_api_rejects_malformed_cursor() -> None:
++    repo = _make_repo()
++    with pytest.raises(ValueError, match="Invalid audit pagination cursor"):
++        await get_workspace_audit_events(repo, "ws-1", cursor="bad-token")
++
++
++async def test_repo_orders_same_timestamp_desc_on_first_page() -> None:
++    repo = _make_repo()
++    repo.record_event(
++        AuditEvent(
++            event_id="evt-a",
++            workspace_id="ws-1",
++            actor_id="usr-1",
++            action="a",
++            created_at=500,
++        )
++    )
++    repo.record_event(
++        AuditEvent(
++            event_id="evt-b",
++            workspace_id="ws-1",
++            actor_id="usr-1",
++            action="b",
++            created_at=500,
++        )
++    )
++    page = await repo.list_events("ws-1", limit=10)
++    assert [e.event_id for e in page.items] == ["evt-b", "evt-a"]

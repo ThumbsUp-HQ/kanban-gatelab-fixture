@@ -1,0 +1,34 @@
+/home/adamoutler/kanban/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:300: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the "fixture" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-9.2.0, pluggy-1.7.0 -- /home/adamoutler/kanban/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.5, asyncio-1.4.1.post1, cov-7.1.0, xdist-3.8.0, socket-0.8.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 10 items
+
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_repo_paginates_three_pages_with_distinct_timestamps PASSED [ 10%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_repo_isolates_workspaces PASSED [ 20%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_repo_empty_workspace_returns_empty_page PASSED [ 30%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_repo_rejects_invalid_limit PASSED [ 40%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_cursor_roundtrip_and_invalid_token PASSED [ 50%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_api_returns_serialized_events_without_cursor PASSED [ 60%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_api_passes_decoded_cursor_to_repository PASSED [ 70%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_api_requires_non_empty_workspace_id PASSED [ 80%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_api_rejects_malformed_cursor PASSED [ 90%]
+../.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/tests/test_audit_pagination.py::test_repo_orders_same_timestamp_desc_on_first_page PASSED [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.7-final-0 ________________
+
+Name                                                                                                                                           Stmts   Miss Branch BrPart  Cover   Missing
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+/home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/src/gatelab/audit_api.py        9      0      2      0   100%
+/home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture/src/gatelab/audit_repo.py      56      0      6      0   100%
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                                                                                             65      0      8      0   100%
+============================== 10 passed in 0.16s ==============================
