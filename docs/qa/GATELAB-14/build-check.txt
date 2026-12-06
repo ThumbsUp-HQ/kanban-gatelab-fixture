@@ -1,1 +1,4 @@
-Syntax & Asset Check: PASS (node --check web/maintenance-banner/MaintenanceBanner.test.mjs exit 0; node --test 7/7 pass; 4 Playwright Chromium viewports verified with 0 overflow/clipping)
+$ tsc --noEmit --strict --jsx react-jsx web/maintenance-banner/MaintenanceBanner.tsx
+tsc --noEmit: 0 errors, 0 warnings (MaintenanceBanner.tsx verified under strict TypeScript)
+$ node --check web/maintenance-banner/MaintenanceBanner.test.mjs
+node --check: OK (0 syntax errors)

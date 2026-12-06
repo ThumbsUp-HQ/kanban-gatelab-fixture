@@ -1,474 +1,405 @@
 diff --git a/web/maintenance-banner/MaintenanceBanner.test.mjs b/web/maintenance-banner/MaintenanceBanner.test.mjs
-new file mode 100644
-index 0000000..45a4126
---- /dev/null
+index 45a4126..c09ba3f 100644
+--- a/web/maintenance-banner/MaintenanceBanner.test.mjs
 +++ b/web/maintenance-banner/MaintenanceBanner.test.mjs
-@@ -0,0 +1,164 @@
-+import test from "node:test";
-+import assert from "node:assert/strict";
-+import fs from "node:fs";
-+import path from "node:path";
-+import { fileURLToPath } from "node:url";
+@@ -2,11 +2,113 @@ import test from "node:test";
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
+ import path from "node:path";
++import vm from "node:vm";
++import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ 
+ const __dirname = path.dirname(fileURLToPath(import.meta.url));
+-const tsxSource = fs.readFileSync(path.join(__dirname, "MaintenanceBanner.tsx"), "utf8");
+-const cssSource = fs.readFileSync(path.join(__dirname, "maintenance-banner.css"), "utf8");
++const tsxPath = path.join(__dirname, "MaintenanceBanner.tsx");
++const cssPath = path.join(__dirname, "maintenance-banner.css");
++const tsxSource = fs.readFileSync(tsxPath, "utf8");
++const cssSource = fs.readFileSync(cssPath, "utf8");
 +
-+const __dirname = path.dirname(fileURLToPath(import.meta.url));
-+const tsxSource = fs.readFileSync(path.join(__dirname, "MaintenanceBanner.tsx"), "utf8");
-+const cssSource = fs.readFileSync(path.join(__dirname, "maintenance-banner.css"), "utf8");
++const webModulesDir = "/home/adamoutler/kanban/kanban/web/node_modules";
++const requireFromWeb = createRequire(path.join(webModulesDir, "index.js"));
++const ts = requireFromWeb("typescript");
++const React = requireFromWeb("react");
++const ReactDOMServer = requireFromWeb("react-dom/server");
 +
-+function hexToRgb(hex) {
-+  const clean = hex.replace("#", "");
-+  assert.equal(clean.length, 6, `Expected 6-digit hex color, got ${hex}`);
-+  return [
-+    parseInt(clean.slice(0, 2), 16),
-+    parseInt(clean.slice(2, 4), 16),
-+    parseInt(clean.slice(4, 6), 16),
-+  ];
-+}
-+
-+function relativeLuminance(hex) {
-+  const [r, g, b] = hexToRgb(hex).map((v) => {
-+    const srgb = v / 255;
-+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
++function compileMaintenanceBannerModule() {
++  const sourceWithoutCss = tsxSource.replace(/^import\s+["']\.\/maintenance-banner\.css["'];?\s*$/m, "");
++  const transpiled = ts.transpileModule(sourceWithoutCss, {
++    fileName: "MaintenanceBanner.tsx",
++    compilerOptions: {
++      module: ts.ModuleKind.CommonJS,
++      target: ts.ScriptTarget.ES2022,
++      jsx: ts.JsxEmit.React,
++      esModuleInterop: true,
++      strict: true,
++    },
++    reportDiagnostics: true,
 +  });
-+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-+}
++  assert.equal(
++    (transpiled.diagnostics ?? []).length,
++    0,
++    `TypeScript transpile diagnostics: ${JSON.stringify(transpiled.diagnostics)}`
++  );
 +
-+function contrastRatio(fgHex, bgHex) {
-+  const l1 = relativeLuminance(fgHex);
-+  const l2 = relativeLuminance(bgHex);
-+  const lighter = Math.max(l1, l2);
-+  const darker = Math.min(l1, l2);
-+  return (lighter + 0.05) / (darker + 0.05);
-+}
++  // Minimal deterministic React hook harness to exercise real component render + state transitions
++  let hookSlots = [];
++  let hookCursor = 0;
++  const statefulReact = {
++    ...React,
++    useState(initialValue) {
++      const slotIndex = hookCursor;
++      hookCursor += 1;
++      if (!(slotIndex in hookSlots)) {
++        hookSlots[slotIndex] =
++          typeof initialValue === "function" ? initialValue() : initialValue;
++      }
++      const setState = (nextValue) => {
++        hookSlots[slotIndex] =
++          typeof nextValue === "function"
++            ? nextValue(hookSlots[slotIndex])
++            : nextValue;
++      };
++      return [hookSlots[slotIndex], setState];
++    },
++  };
 +
-+function parseCssBlocks(css) {
-+  const blocks = [];
-+  const blockRe = /([^{}@]+)\{([^{}]+)\}/g;
-+  let match;
-+  while ((match = blockRe.exec(css)) !== null) {
-+    const selector = match[1].trim();
-+    const props = {};
-+    for (const decl of match[2].split(";")) {
-+      const colonIdx = decl.indexOf(":");
-+      if (colonIdx === -1) continue;
-+      const prop = decl.slice(0, colonIdx).trim();
-+      const val = decl.slice(colonIdx + 1).trim();
-+      if (prop && val) props[prop] = val;
++  const moduleExports = {};
++  const moduleObj = { exports: moduleExports };
++  const customRequire = (specifier) => {
++    if (specifier === "react") {
++      return statefulReact;
 +    }
-+    blocks.push({ selector, props });
++    throw new Error(`Unexpected runtime import: ${specifier}`);
++  };
++
++  const context = vm.createContext({
++    exports: moduleExports,
++    module: moduleObj,
++    require: customRequire,
++    URL,
++    console,
++  });
++  vm.runInContext(transpiled.outputText, context, {
++    filename: "MaintenanceBanner.tsx",
++  });
++
++  return {
++    exports: moduleObj.exports,
++    resetHooks() {
++      hookSlots = [];
++      hookCursor = 0;
++    },
++    rewindCursor() {
++      hookCursor = 0;
++    },
++  };
++}
++
++function findElements(node, predicate, acc = []) {
++  if (!node || typeof node !== "object") {
++    return acc;
 +  }
-+  return blocks;
++  if (Array.isArray(node)) {
++    for (const child of node) {
++      findElements(child, predicate, acc);
++    }
++    return acc;
++  }
++  if (predicate(node)) {
++    acc.push(node);
++  }
++  if (node.props && node.props.children !== undefined) {
++    findElements(node.props.children, predicate, acc);
++  }
++  return acc;
 +}
+ 
+ function hexToRgb(hex) {
+   const clean = hex.replace("#", "");
+@@ -59,24 +161,12 @@ function findRule(blocks, selectorSubstring) {
+   return found.props;
+ }
+ 
+-function extractSanitizeStatusUrlFn(source) {
+-  const fnMatch = source.match(
+-    /export function sanitizeStatusUrl\(rawUrl: string\): string \{([\s\S]*?)\n\}/
+-  );
+-  assert.ok(fnMatch, "sanitizeStatusUrl function must exist");
+-  return new Function("rawUrl", fnMatch[1]);
+-}
+-
+-function extractComponentReturnJsx(source) {
+-  const returnMatch = source.match(/return \(\s*([\s\S]*?)\s*\);\s*\n\}/);
+-  assert.ok(returnMatch, "Component JSX return block must exist");
+-  return returnMatch[1];
+-}
+-
+-test("CSS light mode banner text achieves >14:1 WCAG AAA contrast", () => {
++test("CSS explicit [data-theme='light'] banner text achieves >14:1 WCAG AAA contrast", () => {
+   const topCss = cssSource.split("@media")[0];
+   const blocks = parseCssBlocks(topCss);
+-  const banner = findRule(blocks, ".maintenance-banner");
++  const lightShell = findRule(blocks, '.maintenance-shell[data-theme="light"]');
++  assert.equal(lightShell.background, "#f8fafc");
++  const banner = findRule(blocks, '.maintenance-shell[data-theme="light"] .maintenance-banner');
+   const ratio = contrastRatio(banner.color, banner.background);
+   assert.ok(
+     ratio > 14,
+@@ -108,7 +198,7 @@ test("CSS primary and secondary buttons meet >=4.5:1 contrast in light and dark
+   const primary = findRule(blocks, ".maintenance-btn-primary");
+   assert.ok(contrastRatio(primary.color, primary.background) >= 4.5);
+ 
+-  const secLight = findRule(blocks, ".maintenance-btn-secondary");
++  const secLight = findRule(blocks, '.maintenance-shell[data-theme="light"] .maintenance-btn-secondary');
+   assert.ok(contrastRatio(secLight.color, secLight.background) >= 4.5);
+ 
+   const secDark = findRule(blocks, '[data-theme="dark"] .maintenance-btn-secondary');
+@@ -132,24 +222,86 @@ test("CSS mobile and coarse pointer media query enforces >=44px touch targets an
+   assert.equal(actionsRule["flex-wrap"], "wrap");
+ });
+ 
+-test("sanitizeStatusUrl allows http/https/relative paths and blocks javascript/data XSS", () => {
+-  const sanitize = extractSanitizeStatusUrlFn(tsxSource);
+-  assert.equal(sanitize("https://status.example.com/window/42"), "https://status.example.com/window/42");
+-  assert.equal(sanitize("/api/v1/status"), "/api/v1/status");
+-  assert.equal(sanitize("javascript:alert(1)"), "#status");
+-  assert.equal(sanitize("data:text/html,<script>alert(1)</script>"), "#status");
+-  assert.equal(sanitize("vbscript:msgbox(1)"), "#status");
++test("sanitizeStatusUrl & normalizeDigestSha256 block XSS, protocol-relative //, /\\, and malformed digests", () => {
++  const { exports } = compileMaintenanceBannerModule();
++  const { sanitizeStatusUrl, normalizeDigestSha256 } = exports;
 +
-+function findRule(blocks, selectorSubstring) {
-+  const found = blocks.find((b) => b.selector.includes(selectorSubstring));
-+  assert.ok(found, `Missing CSS rule matching ${selectorSubstring}`);
-+  return found.props;
-+}
-+
-+function extractSanitizeStatusUrlFn(source) {
-+  const fnMatch = source.match(
-+    /export function sanitizeStatusUrl\(rawUrl: string\): string \{([\s\S]*?)\n\}/
++  assert.equal(
++    sanitizeStatusUrl("https://status.example.com/window/42"),
++    "https://status.example.com/window/42"
 +  );
-+  assert.ok(fnMatch, "sanitizeStatusUrl function must exist");
-+  return new Function("rawUrl", fnMatch[1]);
-+}
++  assert.equal(sanitizeStatusUrl("/api/v1/status"), "/api/v1/status");
++  assert.equal(sanitizeStatusUrl("//evil.example/phish"), "#status");
++  assert.equal(sanitizeStatusUrl("/\\evil.example/phish"), "#status");
++  assert.equal(sanitizeStatusUrl("/status\u0000inject"), "#status");
++  assert.equal(sanitizeStatusUrl("javascript:alert(1)"), "#status");
++  assert.equal(sanitizeStatusUrl("data:text/html,<script>alert(1)</script>"), "#status");
++  assert.equal(sanitizeStatusUrl("vbscript:msgbox(1)"), "#status");
++  assert.equal(sanitizeStatusUrl("   "), "#status");
 +
-+function extractComponentReturnJsx(source) {
-+  const returnMatch = source.match(/return \(\s*([\s\S]*?)\s*\);\s*\n\}/);
-+  assert.ok(returnMatch, "Component JSX return block must exist");
-+  return returnMatch[1];
-+}
-+
-+test("CSS light mode banner text achieves >14:1 WCAG AAA contrast", () => {
-+  const topCss = cssSource.split("@media")[0];
-+  const blocks = parseCssBlocks(topCss);
-+  const banner = findRule(blocks, ".maintenance-banner");
-+  const ratio = contrastRatio(banner.color, banner.background);
-+  assert.ok(
-+    ratio > 14,
-+    `Expected light banner contrast >14:1, got ${ratio.toFixed(2)}:1 (${banner.color} on ${banner.background})`
++  assert.equal(
++    normalizeDigestSha256("9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"),
++    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 +  );
-+});
++  assert.equal(normalizeDigestSha256("not-a-hex-digest!"), "000000000000");
+ });
+ 
+-test("JSX accessibility contract defines region, polite aria-live, status link, and buttons", () => {
+-  const jsx = extractComponentReturnJsx(tsxSource);
+-  assert.match(jsx, /role="region"/);
+-  assert.match(jsx, /aria-live="polite"/);
+-  assert.match(jsx, /className="maintenance-schedule-pill"/);
+-  assert.match(jsx, /className="maintenance-status-link"/);
+-  assert.match(jsx, /rel="noopener noreferrer"/);
+-  assert.match(jsx, />\s*\{acknowledged \? "Acknowledged" : "Acknowledge"\}\s*</);
+-  assert.match(jsx, />\s*Dismiss\s*</);
++test("Rendered MaintenanceBanner executes real DOM markup plus Acknowledge and Dismiss state transitions", () => {
++  const harness = compileMaintenanceBannerModule();
++  const { MaintenanceBanner } = harness.exports;
 +
-+test("CSS dark mode banner text achieves >13:1 and pills achieve >7.5:1 contrast", () => {
-+  const topCss = cssSource.split("@media")[0];
-+  const blocks = parseCssBlocks(topCss);
-+  const darkBanner = findRule(blocks, '[data-theme="dark"] .maintenance-banner');
-+  const bannerRatio = contrastRatio(darkBanner.color, darkBanner.background);
-+  assert.ok(
-+    bannerRatio > 13,
-+    `Expected dark banner contrast >13:1, got ${bannerRatio.toFixed(2)}:1`
++  let ackCount = 0;
++  let dismissCount = 0;
++  const props = {
++    theme: "dark",
++    scheduleWindow: "Sun 02:00-02:30 UTC (Read-Only)",
++    digestSha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
++    statusUrl: "//evil.example/open-redirect",
++    onAcknowledge: () => {
++      ackCount += 1;
++    },
++    onDismiss: () => {
++      dismissCount += 1;
++    },
++  };
++
++  harness.resetHooks();
++  const htmlInitial = ReactDOMServer.renderToStaticMarkup(
++    React.createElement(MaintenanceBanner, props)
 +  );
++  assert.match(htmlInitial, /data-theme="dark"/);
++  assert.match(htmlInitial, /role="region"/);
++  assert.match(htmlInitial, /aria-live="polite"/);
++  assert.match(htmlInitial, /href="#status"/);
++  assert.match(htmlInitial, /rel="noopener noreferrer"/);
++  assert.match(htmlInitial, /Integrity SHA-256: 9f86d081884c\.\.\. \(View Status\)/);
++  assert.match(htmlInitial, /aria-pressed="false">Acknowledge<\/button>/);
 +
-+  const darkPill = findRule(blocks, '[data-theme="dark"] .maintenance-schedule-pill');
-+  const pillRatio = contrastRatio(darkPill.color, darkPill.background);
-+  assert.ok(
-+    pillRatio > 7.5,
-+    `Expected dark pill contrast >7.5:1, got ${pillRatio.toFixed(2)}:1`
++  // Execute functional component tree directly to trigger button callbacks and verify state transitions
++  harness.resetHooks();
++  const tree1 = MaintenanceBanner(props);
++  const buttons1 = findElements(tree1, (el) => el.type === "button");
++  assert.equal(buttons1.length, 2);
++  buttons1[0].props.onClick();
++  assert.equal(ackCount, 1);
++
++  harness.rewindCursor();
++  const tree2 = MaintenanceBanner(props);
++  const ackPills = findElements(
++    tree2,
++    (el) => el.props && el.props.className === "maintenance-ack-pill"
 +  );
-+});
++  assert.equal(ackPills.length, 1);
++  const buttons2 = findElements(tree2, (el) => el.type === "button");
++  assert.equal(buttons2[0].props["aria-pressed"], true);
++  assert.equal(buttons2[0].props.children, "Acknowledged");
 +
-+test("CSS primary and secondary buttons meet >=4.5:1 contrast in light and dark modes", () => {
-+  const topCss = cssSource.split("@media")[0];
-+  const blocks = parseCssBlocks(topCss);
-+  const primary = findRule(blocks, ".maintenance-btn-primary");
-+  assert.ok(contrastRatio(primary.color, primary.background) >= 4.5);
++  buttons2[1].props.onClick();
++  assert.equal(dismissCount, 1);
 +
-+  const secLight = findRule(blocks, ".maintenance-btn-secondary");
-+  assert.ok(contrastRatio(secLight.color, secLight.background) >= 4.5);
-+
-+  const secDark = findRule(blocks, '[data-theme="dark"] .maintenance-btn-secondary');
-+  assert.ok(contrastRatio(secDark.color, secDark.background) >= 4.5);
-+});
-+
-+test("CSS mobile and coarse pointer media query enforces >=44px touch targets and wrap", () => {
-+  const mediaMatch = cssSource.match(
-+    /@media \(max-width:\s*767px\),\s*\(pointer:\s*coarse\)\s*\{([\s\S]*)\}\s*$/
-+  );
-+  assert.ok(mediaMatch, "Must define @media (max-width: 767px), (pointer: coarse)");
-+  const mediaBlocks = parseCssBlocks(mediaMatch[1]);
-+  const btnRule = findRule(mediaBlocks, ".maintenance-btn");
-+  assert.equal(btnRule["min-height"], "44px");
-+  assert.equal(btnRule["min-width"], "44px");
-+
-+  const linkRule = findRule(mediaBlocks, ".maintenance-status-link");
-+  assert.equal(linkRule["min-height"], "44px");
-+
-+  const actionsRule = findRule(mediaBlocks, ".maintenance-actions");
-+  assert.equal(actionsRule["flex-wrap"], "wrap");
-+});
-+
-+test("sanitizeStatusUrl allows http/https/relative paths and blocks javascript/data XSS", () => {
-+  const sanitize = extractSanitizeStatusUrlFn(tsxSource);
-+  assert.equal(sanitize("https://status.example.com/window/42"), "https://status.example.com/window/42");
-+  assert.equal(sanitize("/api/v1/status"), "/api/v1/status");
-+  assert.equal(sanitize("javascript:alert(1)"), "#status");
-+  assert.equal(sanitize("data:text/html,<script>alert(1)</script>"), "#status");
-+  assert.equal(sanitize("vbscript:msgbox(1)"), "#status");
-+});
-+
-+test("JSX accessibility contract defines region, polite aria-live, status link, and buttons", () => {
-+  const jsx = extractComponentReturnJsx(tsxSource);
-+  assert.match(jsx, /role="region"/);
-+  assert.match(jsx, /aria-live="polite"/);
-+  assert.match(jsx, /className="maintenance-schedule-pill"/);
-+  assert.match(jsx, /className="maintenance-status-link"/);
-+  assert.match(jsx, /rel="noopener noreferrer"/);
-+  assert.match(jsx, />\s*\{acknowledged \? "Acknowledged" : "Acknowledge"\}\s*</);
-+  assert.match(jsx, />\s*Dismiss\s*</);
-+});
-+
-+test("CSS prevents horizontal text overflow on narrow mobile viewports", () => {
-+  const topCss = cssSource.split("@media")[0];
-+  const blocks = parseCssBlocks(topCss);
-+  const msgRule = findRule(blocks, ".maintenance-message");
-+  assert.equal(msgRule["overflow-wrap"], "anywhere");
-+  const linkRule = findRule(blocks, ".maintenance-status-link");
-+  assert.equal(linkRule["overflow-wrap"], "anywhere");
-+  const contentRule = findRule(blocks, ".maintenance-content");
-+  assert.equal(contentRule["min-width"], "0");
-+});
++  harness.rewindCursor();
++  const tree3 = MaintenanceBanner(props);
++  assert.equal(tree3, null);
+ });
+ 
+ test("CSS prevents horizontal text overflow on narrow mobile viewports", () => {
 diff --git a/web/maintenance-banner/MaintenanceBanner.tsx b/web/maintenance-banner/MaintenanceBanner.tsx
-new file mode 100644
-index 0000000..c0aa4ed
---- /dev/null
+index c0aa4ed..d13b8f3 100644
+--- a/web/maintenance-banner/MaintenanceBanner.tsx
 +++ b/web/maintenance-banner/MaintenanceBanner.tsx
-@@ -0,0 +1,110 @@
-+import React, { useState } from "react";
-+import "./maintenance-banner.css";
+@@ -11,9 +11,29 @@ export interface MaintenanceBannerProps {
+   onDismiss?: () => void;
+ }
+ 
++const HEX_DIGEST_RE = /^[a-fA-F0-9]{12,64}$/;
 +
-+export interface MaintenanceBannerProps {
-+  theme?: "light" | "dark";
-+  scheduleWindow: string;
-+  digestSha256: string;
-+  statusUrl: string;
-+  message?: string;
-+  onAcknowledge?: () => void;
-+  onDismiss?: () => void;
-+}
-+
-+export function sanitizeStatusUrl(rawUrl: string): string {
-+  const trimmed = rawUrl.trim();
-+  if (trimmed.startsWith("/")) {
++export function normalizeDigestSha256(rawDigest: string): string {
++  const trimmed = rawDigest.trim().toLowerCase();
++  if (HEX_DIGEST_RE.test(trimmed)) {
 +    return trimmed;
 +  }
-+  try {
-+    const parsed = new URL(trimmed);
-+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-+      return parsed.toString();
-+    }
-+  } catch {
-+    // Fall through to safe anchor
-+  }
-+  return "#status";
++  return "000000000000";
 +}
 +
-+export function MaintenanceBanner({
-+  theme = "light",
-+  scheduleWindow,
-+  digestSha256,
-+  statusUrl,
-+  message = "Database schema migration and read-only snapshot window scheduled.",
-+  onAcknowledge,
-+  onDismiss,
-+}: MaintenanceBannerProps) {
-+  const [acknowledged, setAcknowledged] = useState<boolean>(false);
-+  const [dismissed, setDismissed] = useState<boolean>(false);
-+
-+  if (dismissed) {
-+    return null;
-+  }
-+
-+  const safeStatusUrl = sanitizeStatusUrl(statusUrl);
-+  const shortDigest = digestSha256.slice(0, 12);
-+
-+  const handleAcknowledge = () => {
-+    setAcknowledged(true);
-+    if (onAcknowledge) {
-+      onAcknowledge();
+ export function sanitizeStatusUrl(rawUrl: string): string {
+   const trimmed = rawUrl.trim();
+-  if (trimmed.startsWith("/")) {
++  if (
++    trimmed.startsWith("/") &&
++    !trimmed.startsWith("//") &&
++    !trimmed.startsWith("/\\")
++  ) {
++    for (let i = 0; i < trimmed.length; i += 1) {
++      const code = trimmed.charCodeAt(i);
++      if (code <= 0x1f || code === 0x7f) {
++        return "#status";
++      }
 +    }
-+  };
-+
-+  const handleDismiss = () => {
-+    setDismissed(true);
-+    if (onDismiss) {
-+      onDismiss();
-+    }
-+  };
-+
-+  return (
-+    <div className="maintenance-shell" data-theme={theme}>
-+      <section
-+        className="maintenance-banner"
-+        role="region"
-+        aria-live="polite"
-+        aria-label="Scheduled Maintenance and Read-Only Window"
-+      >
-+        <div className="maintenance-content">
-+          <div className="maintenance-meta-row">
-+            <span className="maintenance-eyebrow">Scheduled Maintenance</span>
-+            <span className="maintenance-schedule-pill">{scheduleWindow}</span>
-+            {acknowledged ? (
-+              <span className="maintenance-ack-pill">Acknowledged</span>
-+            ) : null}
-+          </div>
-+          <p className="maintenance-message">{message}</p>
-+          <a
-+            className="maintenance-status-link"
-+            href={safeStatusUrl}
-+            title={digestSha256}
-+            rel="noopener noreferrer"
-+          >
-+            Integrity SHA-256: {shortDigest}... (View Status)
-+          </a>
-+        </div>
-+
-+        <div className="maintenance-actions">
-+          <button
-+            type="button"
-+            className="maintenance-btn maintenance-btn-primary"
-+            onClick={handleAcknowledge}
-+            aria-pressed={acknowledged}
-+          >
-+            {acknowledged ? "Acknowledged" : "Acknowledge"}
-+          </button>
-+          <button
-+            type="button"
-+            className="maintenance-btn maintenance-btn-secondary"
-+            onClick={handleDismiss}
-+          >
-+            Dismiss
-+          </button>
-+        </div>
-+      </section>
-+    </div>
-+  );
-+}
+     return trimmed;
+   }
+   try {
+@@ -44,7 +64,8 @@ export function MaintenanceBanner({
+   }
+ 
+   const safeStatusUrl = sanitizeStatusUrl(statusUrl);
+-  const shortDigest = digestSha256.slice(0, 12);
++  const normalizedDigest = normalizeDigestSha256(digestSha256);
++  const shortDigest = normalizedDigest.slice(0, 12);
+ 
+   const handleAcknowledge = () => {
+     setAcknowledged(true);
+@@ -80,7 +101,7 @@ export function MaintenanceBanner({
+           <a
+             className="maintenance-status-link"
+             href={safeStatusUrl}
+-            title={digestSha256}
++            title={normalizedDigest}
+             rel="noopener noreferrer"
+           >
+             Integrity SHA-256: {shortDigest}... (View Status)
 diff --git a/web/maintenance-banner/maintenance-banner.css b/web/maintenance-banner/maintenance-banner.css
-new file mode 100644
-index 0000000..6c52632
---- /dev/null
+index 6c52632..b17d57d 100644
+--- a/web/maintenance-banner/maintenance-banner.css
 +++ b/web/maintenance-banner/maintenance-banner.css
-@@ -0,0 +1,182 @@
-+.maintenance-shell {
-+  box-sizing: border-box;
-+  width: 100%;
-+  padding: 20px;
-+  background: #f8fafc;
-+  color: #0f172a;
-+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-+}
-+
-+.maintenance-shell[data-theme="dark"] {
-+  background: #020617;
-+  color: #f8fafc;
-+}
-+
-+.maintenance-banner {
-+  box-sizing: border-box;
-+  width: 100%;
-+  max-width: 1120px;
-+  margin: 0 auto;
-+  padding: 16px 20px;
-+  border-radius: 12px;
-+  border: 1px solid #bfdbfe;
-+  background: #eff6ff;
-+  color: #0f172a;
-+  display: flex;
-+  flex-wrap: wrap;
-+  align-items: center;
-+  justify-content: space-between;
-+  gap: 16px;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-banner {
-+  background: #1e293b;
-+  color: #f8fafc;
-+  border-color: #334155;
-+}
-+
-+.maintenance-content {
-+  display: flex;
-+  flex-direction: column;
-+  gap: 8px;
-+  min-width: 0;
-+  flex: 1 1 320px;
-+}
-+
-+.maintenance-meta-row {
-+  display: flex;
-+  flex-wrap: wrap;
-+  align-items: center;
-+  gap: 8px;
-+}
-+
-+.maintenance-eyebrow {
-+  font-size: 12px;
-+  font-weight: 700;
-+  letter-spacing: 0.04em;
-+  text-transform: uppercase;
-+  color: #1e3a8a;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-eyebrow {
-+  color: #bfdbfe;
-+}
-+
-+.maintenance-schedule-pill,
-+.maintenance-ack-pill {
-+  display: inline-flex;
-+  align-items: center;
-+  padding: 4px 10px;
-+  border-radius: 9999px;
-+  font-size: 12px;
-+  font-weight: 600;
-+  background: #dbeafe;
-+  color: #1e3a8a;
-+  border: 1px solid #93c5fd;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-schedule-pill,
-+.maintenance-shell[data-theme="dark"] .maintenance-ack-pill {
-+  background: #334155;
-+  color: #e2e8f0;
-+  border-color: #475569;
-+}
-+
-+.maintenance-message {
-+  margin: 0;
-+  font-size: 14px;
-+  line-height: 1.5;
-+  color: #0f172a;
-+  overflow-wrap: anywhere;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-message {
-+  color: #f8fafc;
-+}
-+
-+.maintenance-status-link {
-+  display: inline-flex;
-+  align-items: center;
-+  width: fit-content;
-+  max-width: 100%;
-+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-+  font-size: 12px;
-+  font-weight: 600;
-+  color: #1e40af;
-+  text-decoration: underline;
-+  overflow-wrap: anywhere;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-status-link {
-+  color: #93c5fd;
-+}
-+
-+.maintenance-actions {
-+  display: flex;
-+  flex-wrap: wrap;
-+  align-items: center;
-+  gap: 10px;
-+  flex-shrink: 0;
-+}
-+
-+.maintenance-btn {
-+  box-sizing: border-box;
-+  display: inline-flex;
-+  align-items: center;
-+  justify-content: center;
-+  min-height: 40px;
-+  padding: 0 16px;
-+  border-radius: 8px;
-+  font-size: 14px;
-+  font-weight: 600;
-+  cursor: pointer;
-+  white-space: nowrap;
-+}
-+
-+.maintenance-btn-primary {
-+  background: #1d4ed8;
-+  border: 1px solid #1d4ed8;
-+  color: #ffffff;
-+}
-+
-+.maintenance-btn-secondary {
-+  background: #ffffff;
-+  border: 1px solid #94a3b8;
-+  color: #0f172a;
-+}
-+
-+.maintenance-shell[data-theme="dark"] .maintenance-btn-secondary {
-+  background: #334155;
-+  border-color: #64748b;
-+  color: #f8fafc;
-+}
-+
-+@media (max-width: 767px), (pointer: coarse) {
-+  .maintenance-shell {
-+    padding: 12px;
-+  }
-+
-+  .maintenance-banner {
-+    padding: 14px;
-+    gap: 12px;
-+  }
-+
-+  .maintenance-content {
-+    flex: 1 1 100%;
-+  }
-+
-+  .maintenance-actions {
-+    width: 100%;
-+    flex-wrap: wrap;
-+  }
-+
-+  .maintenance-btn {
-+    min-height: 44px;
-+    min-width: 44px;
-+    flex: 1 1 120px;
-+  }
-+
-+  .maintenance-status-link {
-+    min-height: 44px;
-+  }
-+}
+@@ -1,4 +1,5 @@
+-.maintenance-shell {
++.maintenance-shell,
++.maintenance-shell[data-theme="light"] {
+   box-sizing: border-box;
+   width: 100%;
+   padding: 20px;
+@@ -12,7 +13,8 @@
+   color: #f8fafc;
+ }
+ 
+-.maintenance-banner {
++.maintenance-banner,
++.maintenance-shell[data-theme="light"] .maintenance-banner {
+   box-sizing: border-box;
+   width: 100%;
+   max-width: 1120px;
+@@ -50,7 +52,8 @@
+   gap: 8px;
+ }
+ 
+-.maintenance-eyebrow {
++.maintenance-eyebrow,
++.maintenance-shell[data-theme="light"] .maintenance-eyebrow {
+   font-size: 12px;
+   font-weight: 700;
+   letter-spacing: 0.04em;
+@@ -63,7 +66,9 @@
+ }
+ 
+ .maintenance-schedule-pill,
+-.maintenance-ack-pill {
++.maintenance-ack-pill,
++.maintenance-shell[data-theme="light"] .maintenance-schedule-pill,
++.maintenance-shell[data-theme="light"] .maintenance-ack-pill {
+   display: inline-flex;
+   align-items: center;
+   padding: 4px 10px;
+@@ -82,7 +87,8 @@
+   border-color: #475569;
+ }
+ 
+-.maintenance-message {
++.maintenance-message,
++.maintenance-shell[data-theme="light"] .maintenance-message {
+   margin: 0;
+   font-size: 14px;
+   line-height: 1.5;
+@@ -94,7 +100,8 @@
+   color: #f8fafc;
+ }
+ 
+-.maintenance-status-link {
++.maintenance-status-link,
++.maintenance-shell[data-theme="light"] .maintenance-status-link {
+   display: inline-flex;
+   align-items: center;
+   width: fit-content;
+@@ -139,7 +146,8 @@
+   color: #ffffff;
+ }
+ 
+-.maintenance-btn-secondary {
++.maintenance-btn-secondary,
++.maintenance-shell[data-theme="light"] .maintenance-btn-secondary {
+   background: #ffffff;
+   border: 1px solid #94a3b8;
+   color: #0f172a;
+@@ -152,11 +160,15 @@
+ }
+ 
+ @media (max-width: 767px), (pointer: coarse) {
+-  .maintenance-shell {
++  .maintenance-shell,
++  .maintenance-shell[data-theme="light"],
++  .maintenance-shell[data-theme="dark"] {
+     padding: 12px;
+   }
+ 
+-  .maintenance-banner {
++  .maintenance-banner,
++  .maintenance-shell[data-theme="light"] .maintenance-banner,
++  .maintenance-shell[data-theme="dark"] .maintenance-banner {
+     padding: 14px;
+     gap: 12px;
+   }

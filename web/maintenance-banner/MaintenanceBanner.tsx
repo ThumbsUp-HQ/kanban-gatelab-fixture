@@ -11,9 +11,29 @@ export interface MaintenanceBannerProps {
   onDismiss?: () => void;
 }
 
+const HEX_DIGEST_RE = /^[a-fA-F0-9]{12,64}$/;
+
+export function normalizeDigestSha256(rawDigest: string): string {
+  const trimmed = rawDigest.trim().toLowerCase();
+  if (HEX_DIGEST_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return "000000000000";
+}
+
 export function sanitizeStatusUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
-  if (trimmed.startsWith("/")) {
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.startsWith("/\\")
+  ) {
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const code = trimmed.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) {
+        return "#status";
+      }
+    }
     return trimmed;
   }
   try {
@@ -44,7 +64,8 @@ export function MaintenanceBanner({
   }
 
   const safeStatusUrl = sanitizeStatusUrl(statusUrl);
-  const shortDigest = digestSha256.slice(0, 12);
+  const normalizedDigest = normalizeDigestSha256(digestSha256);
+  const shortDigest = normalizedDigest.slice(0, 12);
 
   const handleAcknowledge = () => {
     setAcknowledged(true);
@@ -80,7 +101,7 @@ export function MaintenanceBanner({
           <a
             className="maintenance-status-link"
             href={safeStatusUrl}
-            title={digestSha256}
+            title={normalizedDigest}
             rel="noopener noreferrer"
           >
             Integrity SHA-256: {shortDigest}... (View Status)
