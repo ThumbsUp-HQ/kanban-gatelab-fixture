@@ -1,0 +1,1 @@
+Syntax & Asset Check: PASS (node --check web/maintenance-banner/MaintenanceBanner.test.mjs exit 0; node --test 7/7 pass; 4 Playwright Chromium viewports verified with 0 overflow/clipping)

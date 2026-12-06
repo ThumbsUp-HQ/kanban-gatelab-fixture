@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: CSS light mode banner text achieves >14:1 WCAG AAA contrast
+ok 1 - CSS light mode banner text achieves >14:1 WCAG AAA contrast
+  ---
+  duration_ms: 2.366588
+  type: 'test'
+  ...
+# Subtest: CSS dark mode banner text achieves >13:1 and pills achieve >7.5:1 contrast
+ok 2 - CSS dark mode banner text achieves >13:1 and pills achieve >7.5:1 contrast
+  ---
+  duration_ms: 0.24634
+  type: 'test'
+  ...
+# Subtest: CSS primary and secondary buttons meet >=4.5:1 contrast in light and dark modes
+ok 3 - CSS primary and secondary buttons meet >=4.5:1 contrast in light and dark modes
+  ---
+  duration_ms: 0.370838
+  type: 'test'
+  ...
+# Subtest: CSS mobile and coarse pointer media query enforces >=44px touch targets and wrap
+ok 4 - CSS mobile and coarse pointer media query enforces >=44px touch targets and wrap
+  ---
+  duration_ms: 0.23559
+  type: 'test'
+  ...
+# Subtest: sanitizeStatusUrl allows http/https/relative paths and blocks javascript/data XSS
+ok 5 - sanitizeStatusUrl allows http/https/relative paths and blocks javascript/data XSS
+  ---
+  duration_ms: 0.290396
+  type: 'test'
+  ...
+# Subtest: JSX accessibility contract defines region, polite aria-live, status link, and buttons
+ok 6 - JSX accessibility contract defines region, polite aria-live, status link, and buttons
+  ---
+  duration_ms: 0.35944
+  type: 'test'
+  ...
+# Subtest: CSS prevents horizontal text overflow on narrow mobile viewports
+ok 7 - CSS prevents horizontal text overflow on narrow mobile viewports
+  ---
+  duration_ms: 0.204811
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 147.542827
