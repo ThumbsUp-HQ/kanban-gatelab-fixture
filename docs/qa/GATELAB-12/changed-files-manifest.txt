@@ -1,0 +1,8 @@
+4dd3b062f63e074cd5ec51a419128bf9d7cb55a3903d31757e531920708e0e9b  src/gatelab/cursor_codec.py
+906b16e76242dc76b408a4901ac8f3ce864a8e65e6c55ccdaccad88b30343986  tests/test_cursor_codec.py
+6aa00d8b521f6f0417686c991e9135beee402731649d3f162b721ef90128d245  docs/qa/GATELAB-12/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-12/build-check.txt
+9246a61c0b2c2b36090af3aa35f8e32fe87670155948366d3c57b06c35344a40  docs/qa/GATELAB-12/git-diff.patch
+8fe87c6e4aec2e3065d5a8ea03da2c5c4e94364f1eb96d0b9aa982b9c79ec019  docs/qa/GATELAB-12/message-to-reality-checker.md
+486ecc4deb8cd74ee7b1cae37c9bddb56d76ac16ce15d6586071f14c50e8c2cb  docs/qa/GATELAB-12/ui-specialist-review.md
+951f16dd9b5ee9f1c9f95d80ca342a97aeda81ae3d5f6f3b7621fd18f27e8b69  docs/qa/GATELAB-12/unit-test-results.txt

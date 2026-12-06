@@ -1,0 +1,382 @@
+diff --git a/src/gatelab/cursor_codec.py b/src/gatelab/cursor_codec.py
+new file mode 100644
+index 0000000..9e8d1e9
+--- /dev/null
++++ b/src/gatelab/cursor_codec.py
+@@ -0,0 +1,204 @@
++"""Authenticated base64url keyset cursor codec with composite DESC tie-breaking."""
++
++from __future__ import annotations
++
++import base64
++import hashlib
++import hmac
++import json
++from collections.abc import Sequence
++from dataclasses import dataclass
++from typing import Any, Final
++
++__all__ = [
++    "MAX_PAGE_LIMIT",
++    "MIN_PAGE_LIMIT",
++    "CursorPage",
++    "CursorRecord",
++    "InvalidPaginationError",
++    "KeysetCursor",
++    "decode_cursor",
++    "encode_cursor",
++    "paginate_records",
++]
++
++MIN_PAGE_LIMIT: Final[int] = 1
++MAX_PAGE_LIMIT: Final[int] = 100
++_CURSOR_VERSION: Final[int] = 1
++_HMAC_TAG_BYTES: Final[int] = 32
++
++
++class InvalidPaginationError(Exception):
++    """Raised when pagination limit or authenticated keyset cursor is invalid."""
++
++    def __init__(self, message: str, *, code: str, status_code: int = 400) -> None:
++        super().__init__(message)
++        self.code = code
++        self.status_code = status_code
++
++
++@dataclass(frozen=True)
++class KeysetCursor:
++    """Decoded composite keyset cursor for ``(created_at_us DESC, record_id DESC)``."""
++
++    created_at_us: int
++    record_id: str
++
++
++@dataclass(frozen=True)
++class CursorRecord:
++    """Record ordered by microsecond timestamp and tie-breaker record ID."""
++
++    created_at_us: int
++    record_id: str
++    payload: dict[str, Any]
++
++
++@dataclass(frozen=True)
++class CursorPage:
++    """Paginated slice of ordered records and optional next authenticated cursor."""
++
++    items: list[CursorRecord]
++    next_cursor: str | None
++
++
++def _validate_secret(secret: bytes) -> None:
++    if not isinstance(secret, (bytes, bytearray)) or len(secret) == 0:
++        raise ValueError("Cursor HMAC secret must be non-empty bytes")
++
++
++def _assert_no_lone_surrogates(value: str) -> None:
++    for ch in value:
++        code = ord(ch)
++        if 0xD800 <= code <= 0xDFFF:
++            raise InvalidPaginationError(
++                "Cursor record_id contains invalid UTF-16 lone surrogate",
++                code="INVALID_CURSOR",
++            )
++
++
++def _b64url_encode(data: bytes) -> str:
++    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
++
++
++def _b64url_decode(token: str) -> bytes:
++    if not isinstance(token, str) or not token or not token.isascii():
++        raise InvalidPaginationError("Malformed cursor encoding", code="INVALID_CURSOR")
++    padding = "=" * ((4 - len(token) % 4) % 4)
++    try:
++        return base64.urlsafe_b64decode(token + padding)
++    except (ValueError, TypeError) as exc:
++        raise InvalidPaginationError("Invalid base64url cursor", code="INVALID_CURSOR") from exc
++
++
++def encode_cursor(
++    cursor: KeysetCursor,
++    *,
++    secret: bytes,
++) -> str:
++    """Encode and HMAC-SHA256 authenticate a keyset cursor as base64url."""
++    _validate_secret(secret)
++    if isinstance(cursor.created_at_us, bool) or not isinstance(cursor.created_at_us, int):
++        raise InvalidPaginationError("Cursor timestamp must be an int", code="INVALID_CURSOR")
++    if cursor.created_at_us < 0:
++        raise InvalidPaginationError("Cursor timestamp must be non-negative", code="INVALID_CURSOR")
++    if not isinstance(cursor.record_id, str) or not cursor.record_id:
++        raise InvalidPaginationError("Cursor record_id must be non-empty", code="INVALID_CURSOR")
++    _assert_no_lone_surrogates(cursor.record_id)
++
++    payload_bytes = json.dumps(
++        {
++            "v": _CURSOR_VERSION,
++            "ts": cursor.created_at_us,
++            "id": cursor.record_id,
++        },
++        separators=(",", ":"),
++        sort_keys=True,
++        ensure_ascii=False,
++    ).encode("utf-8")
++    tag = hmac.new(bytes(secret), payload_bytes, hashlib.sha256).digest()
++    return f"{_b64url_encode(payload_bytes)}.{_b64url_encode(tag)}"
++
++
++def decode_cursor(
++    token: str,
++    *,
++    secret: bytes,
++) -> KeysetCursor:
++    """Verify HMAC-SHA256 authenticity and decode a base64url keyset cursor."""
++    _validate_secret(secret)
++    if not isinstance(token, str) or token.count(".") != 1:
++        raise InvalidPaginationError("Cursor must have payload.tag format", code="INVALID_CURSOR")
++    payload_b64, tag_b64 = token.split(".", 1)
++    payload_bytes = _b64url_decode(payload_b64)
++    tag_bytes = _b64url_decode(tag_b64)
++
++    if len(tag_bytes) != _HMAC_TAG_BYTES:
++        raise InvalidPaginationError("Invalid cursor MAC length", code="INVALID_CURSOR")
++
++    expected_tag = hmac.new(bytes(secret), payload_bytes, hashlib.sha256).digest()
++    if not hmac.compare_digest(tag_bytes, expected_tag):
++        raise InvalidPaginationError("Cursor signature verification failed", code="INVALID_CURSOR")
++
++    try:
++        parsed = json.loads(payload_bytes.decode("utf-8"))
++    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
++        raise InvalidPaginationError("Corrupted cursor JSON", code="INVALID_CURSOR") from exc
++
++    if not isinstance(parsed, dict) or parsed.get("v") != _CURSOR_VERSION:
++        raise InvalidPaginationError("Unsupported cursor version", code="INVALID_CURSOR")
++
++    ts = parsed.get("ts")
++    record_id = parsed.get("id")
++    if isinstance(ts, bool) or not isinstance(ts, int) or ts < 0:
++        raise InvalidPaginationError("Invalid cursor timestamp", code="INVALID_CURSOR")
++    if not isinstance(record_id, str) or not record_id:
++        raise InvalidPaginationError("Invalid cursor record_id", code="INVALID_CURSOR")
++    _assert_no_lone_surrogates(record_id)
++    return KeysetCursor(created_at_us=ts, record_id=record_id)
++
++
++def paginate_records(
++    records: Sequence[CursorRecord],
++    *,
++    secret: bytes,
++    cursor: str | None = None,
++    limit: int = 50,
++) -> CursorPage:
++    """Paginate records in lossless ``(created_at_us DESC, record_id DESC)`` order."""
++    _validate_secret(secret)
++    if isinstance(limit, bool) or not isinstance(limit, int):
++        raise InvalidPaginationError("Pagination limit must be an integer", code="INVALID_PAGE_LIMIT")
++    if limit < MIN_PAGE_LIMIT or limit > MAX_PAGE_LIMIT:
++        raise InvalidPaginationError(
++            f"Pagination limit {limit} must be between {MIN_PAGE_LIMIT} and {MAX_PAGE_LIMIT}",
++            code="INVALID_PAGE_LIMIT",
++        )
++
++    decoded = decode_cursor(cursor, secret=secret) if cursor is not None else None
++    ordered = sorted(
++        records,
++        key=lambda rec: (rec.created_at_us, rec.record_id),
++        reverse=True,
++    )
++
++    if decoded is not None:
++        cutoff = (decoded.created_at_us, decoded.record_id)
++        filtered = [rec for rec in ordered if (rec.created_at_us, rec.record_id) < cutoff]
++    else:
++        filtered = ordered
++
++    page_items = list(filtered[:limit])
++    has_more = len(filtered) > limit
++    next_cursor = (
++        encode_cursor(
++            KeysetCursor(
++                created_at_us=page_items[-1].created_at_us,
++                record_id=page_items[-1].record_id,
++            ),
++            secret=secret,
++        )
++        if has_more and page_items
++        else None
++    )
++    return CursorPage(items=page_items, next_cursor=next_cursor)
+diff --git a/tests/test_cursor_codec.py b/tests/test_cursor_codec.py
+new file mode 100644
+index 0000000..611c4f8
+--- /dev/null
++++ b/tests/test_cursor_codec.py
+@@ -0,0 +1,166 @@
++"""Unit tests for gatelab.cursor_codec."""
++
++from __future__ import annotations
++
++import base64
++import hashlib
++import hmac
++import json
++
++import pytest
++
++from gatelab.cursor_codec import (
++    MAX_PAGE_LIMIT,
++    MIN_PAGE_LIMIT,
++    CursorPage,
++    CursorRecord,
++    InvalidPaginationError,
++    KeysetCursor,
++    decode_cursor,
++    encode_cursor,
++    paginate_records,
++)
++
++SECRET = b"cursor_hmac_signing_key_0123456789"
++
++
++def _make_signed_token(payload_obj: object, secret: bytes = SECRET) -> str:
++    payload_bytes = json.dumps(payload_obj, separators=(",", ":")).encode("utf-8")
++    tag = hmac.new(secret, payload_bytes, hashlib.sha256).digest()
++    p_b64 = base64.urlsafe_b64encode(payload_bytes).rstrip(b"=").decode("ascii")
++    t_b64 = base64.urlsafe_b64encode(tag).rstrip(b"=").decode("ascii")
++    return f"{p_b64}.{t_b64}"
++
++
++def test_encode_decode_cursor_round_trip() -> None:
++    cursor = KeysetCursor(created_at_us=1_700_000_123_456, record_id="rec-0099")
++    token = encode_cursor(cursor, secret=SECRET)
++    assert "=" not in token
++    assert "." in token
++    decoded = decode_cursor(token, secret=SECRET)
++    assert decoded == cursor
++
++
++def test_decode_rejects_tampered_payload_or_tag_or_wrong_secret() -> None:
++    token = encode_cursor(KeysetCursor(created_at_us=500, record_id="rec-1"), secret=SECRET)
++    payload_part, tag_part = token.split(".", 1)
++
++    tampered_payload = base64.urlsafe_b64encode(b'{"id":"rec-9","ts":500,"v":1}').rstrip(
++        b"="
++    ).decode("ascii")
++    for bad in (
++        f"{tampered_payload}.{tag_part}",
++        f"{payload_part}.{'A' * 43}",
++        f"{payload_part}.YQ",
++        "no-dot-token",
++        "",
++        "nonascii-\u00e9.tag",
++        "!!!.!!!",
++        "a.b",
++    ):
++        with pytest.raises(InvalidPaginationError) as exc_info:
++            decode_cursor(bad, secret=SECRET)
++        assert exc_info.value.code == "INVALID_CURSOR"
++
++    with pytest.raises(InvalidPaginationError) as exc_wrong_key:
++        decode_cursor(token, secret=b"different-secret")
++    assert exc_wrong_key.value.code == "INVALID_CURSOR"
++
++
++def test_decode_rejects_malformed_authenticated_payloads() -> None:
++    bad_payloads: list[object] = [
++        ["not-a-dict"],
++        {"v": 99, "ts": 10, "id": "rec-1"},
++        {"v": 1, "ts": -1, "id": "rec-1"},
++        {"v": 1, "ts": True, "id": "rec-1"},
++        {"v": 1, "ts": 10, "id": ""},
++    ]
++    for payload_obj in bad_payloads:
++        token = _make_signed_token(payload_obj)
++        with pytest.raises(InvalidPaginationError) as exc_info:
++            decode_cursor(token, secret=SECRET)
++        assert exc_info.value.code == "INVALID_CURSOR"
++
++    raw_bytes = b"{not-valid-json"
++    tag = hmac.new(SECRET, raw_bytes, hashlib.sha256).digest()
++    raw_token = (
++        base64.urlsafe_b64encode(raw_bytes).rstrip(b"=").decode("ascii")
++        + "."
++        + base64.urlsafe_b64encode(tag).rstrip(b"=").decode("ascii")
++    )
++    with pytest.raises(InvalidPaginationError) as exc_json:
++        decode_cursor(raw_token, secret=SECRET)
++    assert exc_json.value.code == "INVALID_CURSOR"
++
++
++def test_encode_cursor_validation_errors() -> None:
++    for bad_cursor in (
++        KeysetCursor(created_at_us=-1, record_id="a"),
++        KeysetCursor(created_at_us=True, record_id="a"),  # type: ignore[arg-type]
++        KeysetCursor(created_at_us=10, record_id=""),
++        KeysetCursor(created_at_us=10, record_id="bad-\ud800"),
++    ):
++        with pytest.raises(InvalidPaginationError) as exc_info:
++            encode_cursor(bad_cursor, secret=SECRET)
++        assert exc_info.value.code == "INVALID_CURSOR"
++
++    with pytest.raises(ValueError, match="non-empty"):
++        encode_cursor(KeysetCursor(1, "a"), secret=b"")
++
++
++@pytest.mark.parametrize("bad_limit", [0, -5, 101, True, "10"])
++def test_paginate_enforces_limit_bounds(bad_limit: object) -> None:
++    with pytest.raises(InvalidPaginationError) as exc_info:
++        paginate_records([], secret=SECRET, limit=bad_limit)  # type: ignore[arg-type]
++    assert exc_info.value.code == "INVALID_PAGE_LIMIT"
++
++
++def test_paginate_lossless_across_identical_timestamp_bursts() -> None:
++    burst_ts = 1_700_000_000_000_000
++    records = [
++        CursorRecord(created_at_us=burst_ts, record_id=f"rec-{idx:02d}", payload={"n": idx})
++        for idx in range(1, 8)
++    ] + [
++        CursorRecord(created_at_us=burst_ts - 10, record_id="rec-00", payload={"n": 0}),
++        CursorRecord(created_at_us=burst_ts + 10, record_id="rec-99", payload={"n": 99}),
++    ]
++
++    collected: list[str] = []
++    cursor: str | None = None
++    pages = 0
++    while True:
++        page = paginate_records(records, secret=SECRET, cursor=cursor, limit=3)
++        assert isinstance(page, CursorPage)
++        collected.extend(item.record_id for item in page.items)
++        pages += 1
++        if page.next_cursor is None:
++            break
++        cursor = page.next_cursor
++
++    assert pages == 3
++    assert collected == [
++        "rec-99",
++        "rec-07",
++        "rec-06",
++        "rec-05",
++        "rec-04",
++        "rec-03",
++        "rec-02",
++        "rec-01",
++        "rec-00",
++    ]
++
++
++def test_paginate_boundary_limits_1_and_100() -> None:
++    records = [
++        CursorRecord(created_at_us=idx, record_id=f"id-{idx:03d}", payload={})
++        for idx in range(MAX_PAGE_LIMIT)
++    ]
++    full_page = paginate_records(records, secret=SECRET, limit=MAX_PAGE_LIMIT)
++    assert len(full_page.items) == MAX_PAGE_LIMIT
++    assert full_page.next_cursor is None
++
++    single_page = paginate_records(records, secret=SECRET, limit=MIN_PAGE_LIMIT)
++    assert len(single_page.items) == 1
++    assert single_page.items[0].record_id == "id-099"
++    assert single_page.next_cursor is not None
