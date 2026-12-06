@@ -1,0 +1,8 @@
+099400122e64f6ff959986d7af1f93cc258c591683b8c36702b277bf510f0311  src/gatelab/hmac_verifier.py
+d5036d68fb3aa24e24e27878b46c76839211ab1e4485c2848817ab8e834356cf  tests/test_hmac_verifier.py
+fc70288b712a9d7892ef88f1f3d5d963b535f9088092e2a9d587205accc396b4  docs/qa/GATELAB-11/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-11/build-check.txt
+ab0f22238ccbfdb70dd178ea1d1ce8bf52061066018ab7e95213064a018cea00  docs/qa/GATELAB-11/git-diff.patch
+156942c05247f2c1f28dfb2d4ab0ed81b7ee7c67125708f283dbfe3fe0b898b5  docs/qa/GATELAB-11/message-to-reality-checker.md
+7481da6a3ca6fb1f36a2f6f82cb2a316b60a9e4e1378bbf862f44a0300568b73  docs/qa/GATELAB-11/ui-specialist-review.md
+6efb3f25a59545fda07e8fcabc07cffb511d2ae906bc43dffbfb0f497aa36000  docs/qa/GATELAB-11/unit-test-results.txt

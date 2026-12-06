@@ -1,0 +1,351 @@
+diff --git a/src/gatelab/hmac_verifier.py b/src/gatelab/hmac_verifier.py
+new file mode 100644
+index 0000000..4664839
+--- /dev/null
++++ b/src/gatelab/hmac_verifier.py
+@@ -0,0 +1,164 @@
++"""Constant-time HMAC-SHA256 webhook signature verifier with key zeroization."""
++
++from __future__ import annotations
++
++import hashlib
++import hmac
++import re
++import time
++from collections.abc import Callable
++from dataclasses import dataclass
++from typing import Final, Self
++
++__all__ = [
++    "DEFAULT_MAX_SKEW_SECONDS",
++    "VerifiedWebhook",
++    "WebhookAuthError",
++    "WebhookSignatureVerifier",
++    "compute_webhook_signature",
++]
++
++DEFAULT_MAX_SKEW_SECONDS: Final[int] = 300
++_SIGNATURE_RE: Final[re.Pattern[str]] = re.compile(r"\Asha256=([0-9a-f]{64})\Z")
++_DIGITS_RE: Final[re.Pattern[str]] = re.compile(r"\A[0-9]+\Z")
++
++
++class WebhookAuthError(Exception):
++    """Raised when webhook signature or timestamp verification fails."""
++
++    def __init__(self, message: str, *, code: str, status_code: int = 401) -> None:
++        super().__init__(message)
++        self.code = code
++        self.status_code = status_code
++
++
++@dataclass(frozen=True)
++class VerifiedWebhook:
++    """Metadata returned after a webhook payload passes HMAC and skew checks."""
++
++    timestamp: int
++    skew_seconds: int
++    signature_hex: str
++
++
++def compute_webhook_signature(
++    secret: bytes | bytearray,
++    timestamp: int,
++    raw_body: bytes,
++) -> str:
++    """Compute canonical ``sha256=<hex>`` HMAC-SHA256 signature for ``ts.raw_body``."""
++    if isinstance(timestamp, bool) or not isinstance(timestamp, int) or timestamp < 0:
++        raise WebhookAuthError(
++            "Timestamp must be a non-negative integer",
++            code="INVALID_TIMESTAMP",
++        )
++    if not secret:
++        raise ValueError("Webhook signing secret must not be empty")
++    signed_payload = f"{timestamp}.".encode("ascii") + raw_body
++    digest = hmac.new(bytes(secret), signed_payload, hashlib.sha256).hexdigest()
++    return f"sha256={digest}"
++
++
++class WebhookSignatureVerifier:
++    """Stateful HMAC-SHA256 webhook verifier backed by zeroizable mutable key storage."""
++
++    def __init__(
++        self,
++        secret: bytes | bytearray,
++        *,
++        max_skew_seconds: int = DEFAULT_MAX_SKEW_SECONDS,
++        clock: Callable[[], float] | None = None,
++    ) -> None:
++        if not isinstance(secret, (bytes, bytearray)) or len(secret) == 0:
++            raise ValueError("Webhook signing secret must be non-empty bytes or bytearray")
++        if isinstance(max_skew_seconds, bool) or max_skew_seconds < 0:
++            raise ValueError("max_skew_seconds must be a non-negative integer")
++        self._secret = bytearray(secret)
++        self._max_skew_seconds = max_skew_seconds
++        self._clock: Callable[[], float] = clock or time.time
++        self._closed = False
++
++    @property
++    def is_closed(self) -> bool:
++        """Return True once secret key material has been zeroized."""
++        return self._closed
++
++    def close(self) -> None:
++        """Overwrite mutable secret bytes with zeros and mark verifier closed."""
++        if not self._closed:
++            for index in range(len(self._secret)):
++                self._secret[index] = 0
++            self._secret.clear()
++            self._closed = True
++
++    def __enter__(self) -> Self:
++        return self
++
++    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
++        self.close()
++
++    def verify(
++        self,
++        *,
++        timestamp_header: str | None,
++        signature_header: str | None,
++        raw_body: bytes,
++    ) -> VerifiedWebhook:
++        """Verify replay window, signature format, and constant-time HMAC-SHA256."""
++        if self._closed:
++            raise WebhookAuthError(
++                "Webhook verifier key material has been zeroized",
++                code="KEY_ZEROIZED",
++            )
++        timestamp = self._parse_timestamp(timestamp_header)
++        now_seconds = int(self._clock())
++        skew = abs(now_seconds - timestamp)
++        if skew > self._max_skew_seconds:
++            raise WebhookAuthError(
++                f"Webhook timestamp skew {skew}s exceeds {self._max_skew_seconds}s limit",
++                code="TIMESTAMP_EXPIRED",
++            )
++
++        sig_hex = self._parse_signature(signature_header)
++        signed_payload = f"{timestamp}.".encode("ascii") + raw_body
++        expected_hex = hmac.new(self._secret, signed_payload, hashlib.sha256).hexdigest()
++        if not hmac.compare_digest(sig_hex, expected_hex):
++            raise WebhookAuthError(
++                "Webhook HMAC-SHA256 signature mismatch",
++                code="SIGNATURE_MISMATCH",
++            )
++        return VerifiedWebhook(
++            timestamp=timestamp,
++            skew_seconds=skew,
++            signature_hex=sig_hex,
++        )
++
++    @staticmethod
++    def _parse_timestamp(raw_header: str | None) -> int:
++        if not isinstance(raw_header, str):
++            raise WebhookAuthError(
++                "Missing or non-string X-Webhook-Timestamp header",
++                code="TIMESTAMP_EXPIRED",
++            )
++        stripped = raw_header.strip()
++        if not _DIGITS_RE.match(stripped):
++            raise WebhookAuthError(
++                "X-Webhook-Timestamp must be a base-10 epoch integer",
++                code="TIMESTAMP_EXPIRED",
++            )
++        return int(stripped)
++
++    @staticmethod
++    def _parse_signature(raw_header: str | None) -> str:
++        if not isinstance(raw_header, str):
++            raise WebhookAuthError(
++                "Missing X-Webhook-Signature header",
++                code="MALFORMED_SIGNATURE",
++            )
++        match = _SIGNATURE_RE.match(raw_header)
++        if match is None:
++            raise WebhookAuthError(
++                "Signature must match sha256=<64-lowercase-hex>",
++                code="MALFORMED_SIGNATURE",
++            )
++        return match.group(1)
+diff --git a/tests/test_hmac_verifier.py b/tests/test_hmac_verifier.py
+new file mode 100644
+index 0000000..ac9738b
+--- /dev/null
++++ b/tests/test_hmac_verifier.py
+@@ -0,0 +1,175 @@
++"""Unit tests for gatelab.hmac_verifier."""
++
++from __future__ import annotations
++
++import pytest
++
++from gatelab.hmac_verifier import (
++    DEFAULT_MAX_SKEW_SECONDS,
++    VerifiedWebhook,
++    WebhookAuthError,
++    WebhookSignatureVerifier,
++    compute_webhook_signature,
++)
++
++SECRET = b"whsec_super_secret_32_byte_key_material"
++
++
++def test_verify_valid_signature_at_exact_300s_boundaries() -> None:
++    now = 1_700_000_500
++    verifier = WebhookSignatureVerifier(SECRET, clock=lambda: float(now))
++    body = b'{"event":"issue.updated","id":"GATELAB-11"}'
++
++    for delta in (0, DEFAULT_MAX_SKEW_SECONDS, -DEFAULT_MAX_SKEW_SECONDS):
++        ts = now + delta
++        sig = compute_webhook_signature(SECRET, ts, body)
++        verified = verifier.verify(
++            timestamp_header=str(ts),
++            signature_header=sig,
++            raw_body=body,
++        )
++        assert isinstance(verified, VerifiedWebhook)
++        assert verified.timestamp == ts
++        assert verified.skew_seconds == abs(delta)
++        assert verified.signature_hex == sig.removeprefix("sha256=")
++
++
++def test_verify_rejects_expired_and_future_timestamps() -> None:
++    now = 1_700_000_500
++    verifier = WebhookSignatureVerifier(SECRET, clock=lambda: float(now))
++    body = b"{}"
++
++    for bad_ts in (now - 301, now + 301):
++        sig = compute_webhook_signature(SECRET, bad_ts, body)
++        with pytest.raises(WebhookAuthError) as exc_info:
++            verifier.verify(
++                timestamp_header=str(bad_ts),
++                signature_header=sig,
++                raw_body=body,
++            )
++        assert exc_info.value.code == "TIMESTAMP_EXPIRED"
++        assert exc_info.value.status_code == 401
++
++
++@pytest.mark.parametrize("bad_header", [None, "", "abc", "-100", "1700000500.5", "1e9"])
++def test_verify_rejects_non_integer_timestamp_headers(bad_header: str | None) -> None:
++    verifier = WebhookSignatureVerifier(SECRET, clock=lambda: 1_700_000_500.0)
++    sig = compute_webhook_signature(SECRET, 1_700_000_500, b"{}")
++    with pytest.raises(WebhookAuthError) as exc_info:
++        verifier.verify(
++            timestamp_header=bad_header,
++            signature_header=sig,
++            raw_body=b"{}",
++        )
++    assert exc_info.value.code == "TIMESTAMP_EXPIRED"
++
++
++@pytest.mark.parametrize(
++    "bad_sig",
++    [
++        None,
++        "",
++        "0" * 64,
++        "sha512=" + ("a" * 64),
++        "sha256=" + ("A" * 64),
++        "sha256=" + ("a" * 63),
++        "sha256=" + ("a" * 65),
++        "sha256=" + ("g" * 64),
++        " sha256=" + ("a" * 64),
++        "sha256=" + ("a" * 64) + "\n",
++    ],
++)
++def test_verify_rejects_malformed_signature_formats(bad_sig: str | None) -> None:
++    now = 1_700_000_500
++    verifier = WebhookSignatureVerifier(SECRET, clock=lambda: float(now))
++    with pytest.raises(WebhookAuthError) as exc_info:
++        verifier.verify(
++            timestamp_header=str(now),
++            signature_header=bad_sig,
++            raw_body=b"{}",
++        )
++    assert exc_info.value.code == "MALFORMED_SIGNATURE"
++
++
++def test_verify_rejects_signature_mismatch_on_tampered_body_or_key() -> None:
++    now = 1_700_000_500
++    verifier = WebhookSignatureVerifier(SECRET, clock=lambda: float(now))
++    sig = compute_webhook_signature(SECRET, now, b'{"amount":100}')
++
++    with pytest.raises(WebhookAuthError) as exc_info:
++        verifier.verify(
++            timestamp_header=str(now),
++            signature_header=sig,
++            raw_body=b'{"amount":999}',
++        )
++    assert exc_info.value.code == "SIGNATURE_MISMATCH"
++
++    wrong_sig = compute_webhook_signature(b"wrong-key", now, b'{"amount":100}')
++    with pytest.raises(WebhookAuthError) as exc_wrong:
++        verifier.verify(
++            timestamp_header=str(now),
++            signature_header=wrong_sig,
++            raw_body=b'{"amount":100}',
++        )
++    assert exc_wrong.value.code == "SIGNATURE_MISMATCH"
++
++
++def test_close_zeroizes_key_material_and_blocks_post_close_calls() -> None:
++    now = 1_700_000_500
++    key_buf = bytearray(SECRET)
++    verifier = WebhookSignatureVerifier(key_buf, clock=lambda: float(now))
++    raw_internal = verifier._secret
++    assert len(raw_internal) == len(SECRET)
++    assert not verifier.is_closed
++
++    verifier.close()
++    assert verifier.is_closed
++    assert len(raw_internal) == 0
++    # Re-closing is idempotent
++    verifier.close()
++
++    sig = compute_webhook_signature(SECRET, now, b"{}")
++    with pytest.raises(WebhookAuthError) as exc_info:
++        verifier.verify(
++            timestamp_header=str(now),
++            signature_header=sig,
++            raw_body=b"{}",
++        )
++    assert exc_info.value.code == "KEY_ZEROIZED"
++
++
++def test_context_manager_closes_and_zeroizes_key() -> None:
++    now = 1_700_000_500
++    body = b"hello"
++    sig = compute_webhook_signature(SECRET, now, body)
++    with WebhookSignatureVerifier(SECRET, clock=lambda: float(now)) as verifier:
++        assert verifier.verify(
++            timestamp_header=str(now),
++            signature_header=sig,
++            raw_body=body,
++        ).signature_hex == sig.removeprefix("sha256=")
++    assert verifier.is_closed
++    with pytest.raises(WebhookAuthError) as exc_info:
++        verifier.verify(
++            timestamp_header=str(now),
++            signature_header=sig,
++            raw_body=body,
++        )
++    assert exc_info.value.code == "KEY_ZEROIZED"
++
++
++def test_constructor_and_helper_validation_errors() -> None:
++    with pytest.raises(ValueError, match="non-empty"):
++        WebhookSignatureVerifier(b"")
++    with pytest.raises(ValueError, match="non-negative"):
++        WebhookSignatureVerifier(SECRET, max_skew_seconds=-1)
++    with pytest.raises(ValueError, match="non-negative"):
++        WebhookSignatureVerifier(SECRET, max_skew_seconds=True)
++    with pytest.raises(ValueError, match="must not be empty"):
++        compute_webhook_signature(b"", 100, b"{}")
++    with pytest.raises(WebhookAuthError) as exc_info:
++        compute_webhook_signature(SECRET, -1, b"{}")
++    assert exc_info.value.code == "INVALID_TIMESTAMP"
++    with pytest.raises(WebhookAuthError) as exc_bool:
++        compute_webhook_signature(SECRET, True, b"{}")
++    assert exc_bool.value.code == "INVALID_TIMESTAMP"
