@@ -1,0 +1,27 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-9.2.0, pluggy-1.7.0 -- /home/adamoutler/kanban/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/adamoutler/.gemini/antigravity-cli/brain/a27bdefe-5c76-4b23-b76f-7dcde61425fa/scratch/kanban-gatelab-fixture
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.5, asyncio-1.4.1.post1, cov-7.1.0, xdist-3.8.0, socket-0.8.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+tests/test_env_allowlist.py::test_allows_only_strict_allowlist_and_applies_canonical_locale_defaults PASSED [ 12%]
+tests/test_env_allowlist.py::test_strips_dangerous_loader_variables_even_if_requested PASSED [ 25%]
+tests/test_env_allowlist.py::test_preserves_explicit_non_empty_locale_and_extra_allowed_key PASSED [ 37%]
+tests/test_env_allowlist.py::test_rejects_utf16_lone_surrogates_in_all_keys_and_values[bad_env0] PASSED [ 50%]
+tests/test_env_allowlist.py::test_rejects_utf16_lone_surrogates_in_all_keys_and_values[bad_env1] PASSED [ 62%]
+tests/test_env_allowlist.py::test_rejects_utf16_lone_surrogates_in_all_keys_and_values[bad_env2] PASSED [ 75%]
+tests/test_env_allowlist.py::test_rejects_utf16_lone_surrogates_in_all_keys_and_values[bad_env3] PASSED [ 87%]
+tests/test_env_allowlist.py::test_rejects_nul_bytes_and_non_string_or_non_mapping_inputs PASSED [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.7-final-0 ________________
+
+Name                           Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------
+src/gatelab/env_allowlist.py      38      0     20      0   100%
+--------------------------------------------------------------------------
+TOTAL                             38      0     20      0   100%
+============================== 8 passed in 0.05s ===============================

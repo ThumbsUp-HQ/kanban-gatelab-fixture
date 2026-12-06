@@ -1,0 +1,206 @@
+diff --git a/src/gatelab/env_allowlist.py b/src/gatelab/env_allowlist.py
+new file mode 100644
+index 0000000..d45ca14
+--- /dev/null
++++ b/src/gatelab/env_allowlist.py
+@@ -0,0 +1,97 @@
++"""Strict subprocess environment allowlist sanitizer with surrogate rejection."""
++
++from __future__ import annotations
++
++from collections.abc import Mapping
++from typing import Final
++
++__all__ = [
++    "EnvPolicyError",
++    "sanitize_subprocess_env",
++]
++
++DEFAULT_ALLOWED_KEYS: Final[frozenset[str]] = frozenset(
++    {
++        "PATH",
++        "LANG",
++        "LC_ALL",
++        "HOME",
++        "TMPDIR",
++    }
++)
++
++DANGEROUS_LOADER_VARS: Final[frozenset[str]] = frozenset(
++    {
++        "LD_PRELOAD",
++        "LD_LIBRARY_PATH",
++        "PYTHONPATH",
++        "BASH_ENV",
++        "ENV",
++        "NODE_OPTIONS",
++        "PERL5OPT",
++        "RUBYOPT",
++    }
++)
++
++CANONICAL_LOCALE_DEFAULTS: Final[dict[str, str]] = {
++    "LANG": "C.UTF-8",
++    "LC_ALL": "C.UTF-8",
++}
++
++
++class EnvPolicyError(Exception):
++    """Raised when an input environment mapping violates UTF-8 or type safety policy."""
++
++    def __init__(self, message: str, *, code: str) -> None:
++        super().__init__(message)
++        self.code = code
++
++
++def _assert_clean_text(value: object, *, field: str) -> str:
++    if not isinstance(value, str):
++        raise EnvPolicyError(
++            f"Environment {field} must be a string",
++            code="INVALID_ENV_VALUE",
++        )
++    for ch in value:
++        code_point = ord(ch)
++        if 0xD800 <= code_point <= 0xDFFF:
++            raise EnvPolicyError(
++                f"UTF-16 lone surrogate U+{code_point:04X} rejected in environment {field}",
++                code="INVALID_UTF8_SURROGATE",
++            )
++    if "\x00" in value:
++        raise EnvPolicyError(
++            f"NUL byte rejected in environment {field}",
++            code="INVALID_ENV_VALUE",
++        )
++    return value
++
++
++def sanitize_subprocess_env(
++    env: Mapping[str, str],
++    *,
++    extra_allowed_keys: frozenset[str] = frozenset(),
++) -> dict[str, str]:
++    """Return a clean subprocess environment containing only safe allowlisted variables."""
++    if not isinstance(env, Mapping):
++        raise EnvPolicyError("Environment input must be a mapping", code="INVALID_ENV_VALUE")
++
++    for extra_key in extra_allowed_keys:
++        _assert_clean_text(extra_key, field="extra_allowed_key")
++
++    effective_allowlist = (DEFAULT_ALLOWED_KEYS | extra_allowed_keys) - DANGEROUS_LOADER_VARS
++    sanitized: dict[str, str] = {}
++
++    for raw_key, raw_value in env.items():
++        key = _assert_clean_text(raw_key, field="key")
++        value = _assert_clean_text(raw_value, field=f"value({key})")
++        if key in DANGEROUS_LOADER_VARS or key not in effective_allowlist:
++            continue
++        sanitized[key] = value
++
++    for locale_key, default_val in CANONICAL_LOCALE_DEFAULTS.items():
++        if not sanitized.get(locale_key):
++            sanitized[locale_key] = default_val
++
++    return sanitized
+diff --git a/tests/test_env_allowlist.py b/tests/test_env_allowlist.py
+new file mode 100644
+index 0000000..31e75de
+--- /dev/null
++++ b/tests/test_env_allowlist.py
+@@ -0,0 +1,97 @@
++"""Unit tests for gatelab.env_allowlist."""
++
++from __future__ import annotations
++
++import pytest
++
++from gatelab.env_allowlist import EnvPolicyError, sanitize_subprocess_env
++
++
++def test_allows_only_strict_allowlist_and_applies_canonical_locale_defaults() -> None:
++    caller_env = {
++        "PATH": "/usr/local/bin:/usr/bin:/bin",
++        "HOME": "/home/runner",
++        "TMPDIR": "/run/kanban/tmp",
++        "CUSTOM_UNLISTED": "dropped",
++    }
++    snapshot = dict(caller_env)
++    result = sanitize_subprocess_env(caller_env)
++
++    assert caller_env == snapshot
++    assert result == {
++        "PATH": "/usr/local/bin:/usr/bin:/bin",
++        "HOME": "/home/runner",
++        "TMPDIR": "/run/kanban/tmp",
++        "LANG": "C.UTF-8",
++        "LC_ALL": "C.UTF-8",
++    }
++
++
++def test_strips_dangerous_loader_variables_even_if_requested() -> None:
++    caller_env = {
++        "PATH": "/usr/bin",
++        "LD_PRELOAD": "/tmp/evil.so",
++        "PYTHONPATH": "/tmp/hijack",
++        "BASH_ENV": "/tmp/rc.sh",
++        "NODE_OPTIONS": "--require /tmp/hook.js",
++        "AWS_SECRET_ACCESS_KEY": "secret",
++    }
++    result = sanitize_subprocess_env(
++        caller_env,
++        extra_allowed_keys=frozenset({"LD_PRELOAD", "PYTHONPATH", "SAFE_FEATURE_FLAG"}),
++    )
++    assert "LD_PRELOAD" not in result
++    assert "PYTHONPATH" not in result
++    assert "BASH_ENV" not in result
++    assert "NODE_OPTIONS" not in result
++    assert "AWS_SECRET_ACCESS_KEY" not in result
++    assert result["LANG"] == "C.UTF-8"
++    assert result["LC_ALL"] == "C.UTF-8"
++
++
++def test_preserves_explicit_non_empty_locale_and_extra_allowed_key() -> None:
++    caller_env = {
++        "LANG": "en_US.UTF-8",
++        "LC_ALL": "",
++        "SAFE_FEATURE_FLAG": "1",
++    }
++    result = sanitize_subprocess_env(
++        caller_env,
++        extra_allowed_keys=frozenset({"SAFE_FEATURE_FLAG"}),
++    )
++    assert result == {
++        "LANG": "en_US.UTF-8",
++        "LC_ALL": "C.UTF-8",
++        "SAFE_FEATURE_FLAG": "1",
++    }
++
++
++@pytest.mark.parametrize(
++    "bad_env",
++    [
++        {"\ud800PATH": "/usr/bin"},
++        {"UNLISTED_\udfff": "x"},
++        {"PATH": "/usr/bin/\udc00"},
++        {"LD_PRELOAD": "/tmp/\ud801evil.so"},
++    ],
++)
++def test_rejects_utf16_lone_surrogates_in_all_keys_and_values(
++    bad_env: dict[str, str],
++) -> None:
++    with pytest.raises(EnvPolicyError) as exc_info:
++        sanitize_subprocess_env(bad_env)
++    assert exc_info.value.code == "INVALID_UTF8_SURROGATE"
++
++
++def test_rejects_nul_bytes_and_non_string_or_non_mapping_inputs() -> None:
++    with pytest.raises(EnvPolicyError) as exc_nul:
++        sanitize_subprocess_env({"PATH": "/usr/bin\x00/evil"})
++    assert exc_nul.value.code == "INVALID_ENV_VALUE"
++
++    with pytest.raises(EnvPolicyError) as exc_type:
++        sanitize_subprocess_env({"PATH": 123})  # type: ignore[dict-item]
++    assert exc_type.value.code == "INVALID_ENV_VALUE"
++
++    with pytest.raises(EnvPolicyError) as exc_map:
++        sanitize_subprocess_env([("PATH", "/usr/bin")])  # type: ignore[arg-type]
++    assert exc_map.value.code == "INVALID_ENV_VALUE"

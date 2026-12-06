@@ -1,0 +1,8 @@
+87b4d5cdc0aa6f34384f1e9f87a11fa3982ec4c096854b51dea3a60adb3555e9  src/gatelab/env_allowlist.py
+d9534e355a3ba461536d736a12de9a2fcf0103d4349b51b32b4ed83de4838a06  tests/test_env_allowlist.py
+96699fa95609b606d355485babad6ee643f1b1536fa4bb9fa6521d68f6a9e6e9  docs/qa/GATELAB-13/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-13/build-check.txt
+7955458d6d6ea2cdbe1348c9e7e8e4329d275ec4ee7b43236921ea8ac0b3c977  docs/qa/GATELAB-13/git-diff.patch
+23747d77f036e40a2b3be66ef051be72d11a69486223b52a17a8bff80d3ca60a  docs/qa/GATELAB-13/message-to-reality-checker.md
+8a04f00d4a652e7e5bb75dc8b746c71c6cf3e6e9ba7721e4431040f3e3dbd2f4  docs/qa/GATELAB-13/ui-specialist-review.md
+0717c08748f1a1ac144056931a54a8debff608eb29bb39f3dc93ea640c473809  docs/qa/GATELAB-13/unit-test-results.txt
