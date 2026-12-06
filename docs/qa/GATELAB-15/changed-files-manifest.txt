@@ -1,0 +1,8 @@
+62f238914253d754f97b340aa62445e210de8688e734f12f1e2f1dc8b9c5613f  src/gatelab/hash_chain.py
+b4ffcee636742beca0ee890b4a06c991f7d288dc673bf6c437206c2d86a4b0aa  tests/test_hash_chain.py
+485fecc8564f71f84e5cb3c72b57f693db506ac0f1b0c7ed88ad73bde24aa9ab  docs/qa/GATELAB-15/api-specialist-review.md
+82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18  docs/qa/GATELAB-15/build-check.txt
+a263ec9ced5a7cb1f10bcdec71b091e0fa23f057ea849d552b7bac29992a055d  docs/qa/GATELAB-15/git-diff.patch
+18665c56e2ac42d8766c13008fc7b4ee24652fe9498b69f4d8dae9c850968242  docs/qa/GATELAB-15/message-to-reality-checker.md
+5aa6047b9f16b9b5f3b1b9e6b97e54eeca63b7b36da983d43d5560115f4e2953  docs/qa/GATELAB-15/ui-specialist-review.md
+1685cd0416e6eaff5786b74b58053556e9b14aefa5d7c804a68e58285eb61f3c  docs/qa/GATELAB-15/unit-test-results.txt
